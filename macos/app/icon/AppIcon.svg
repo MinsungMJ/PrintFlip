@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- One sheet with four pages; the fourth is the corner turning over to its other side. -->
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4A86FF"/><stop offset="1" stop-color="#1B3FCF"/></linearGradient>
+    <linearGradient id="flap" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC94D"/><stop offset=".55" stop-color="#FFA914"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#blue)"/>
+  <path d="M332 208 H692 a44 44 0 0 1 44 44 V588 L524 816 H332 a44 44 0 0 1 -44 -44 V252 a44 44 0 0 1 44 -44z" fill="#fff"/>
+  <rect x="338" y="258" width="162" height="228" rx="22" fill="#1B3FCF"/>
+  <rect x="524" y="258" width="162" height="228" rx="22" fill="#A9C2FF"/>
+  <rect x="338" y="510" width="162" height="256" rx="22" fill="#A9C2FF"/>
+  <path d="M736 588 L524 816 V640 a52 52 0 0 1 52 -52z" fill="url(#flap)"/>
+</svg>

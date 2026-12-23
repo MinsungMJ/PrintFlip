@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- For 16 and 32 pixels: the same picture on whole pixels, larger and with fewer details. -->
+  <rect x="2" y="2" width="28" height="28" rx="6.5" fill="#2F62EE"/>
+  <path d="M9 4 H23 a1 1 0 0 1 1 1 V18 L16 28 H9 a1 1 0 0 1 -1 -1 V5 a1 1 0 0 1 1 -1z" fill="#fff"/>
+  <rect x="10" y="6" width="4" height="8" fill="#1B3FCF"/>
+  <rect x="18" y="6" width="4" height="8" fill="#8FB0FF"/>
+  <rect x="10" y="18" width="4" height="8" fill="#8FB0FF"/>
+  <path d="M24 18 L16 28 V18z" fill="#FFA914"/>
+</svg>
