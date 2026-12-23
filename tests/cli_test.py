@@ -1,0 +1,197 @@
+"""End-to-end checks: run vprint, render the result and look at it.
+
+usage: cli_test.py <vprint> <case>
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+from PIL import Image, ImageChops
+
+VPRINT, CASE = os.path.abspath(sys.argv[1]), sys.argv[2]
+PRINTABLE = (10, 9, 10, 15)  # left, top, right, bottom margins in points
+
+
+def run(*args, ok=True):
+    p = subprocess.run([VPRINT, *args], capture_output=True, text=True, timeout=30)
+    if ok:
+        assert p.returncode == 0, p.stderr
+    return p
+
+
+def make_pdf(path, count, size=(595, 842), body=""):
+    """Each page shows its number large in the middle and a solid square top-left."""
+    w, h = size
+    ps = "%!PS\n" + "".join(
+        f"<< /PageSize [{w} {h}] >> setpagedevice\n"
+        f"0 0 0 setrgbcolor 40 {h - 100} 60 60 rectfill\n{body}\n"
+        f"/Helvetica-Bold findfont 120 scalefont setfont\n"
+        f"{w / 2 - 60} {h / 2 - 40} moveto (N{i}) show showpage\n"
+        for i in range(1, count + 1))
+    subprocess.run(["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite",
+                    "-dAutoRotatePages=/None", f"-sOutputFile={path}", "-"],
+                   input=ps.encode(), check=True, timeout=30)
+
+
+def texts(path):
+    out = subprocess.run(["pdftotext", "-raw", path, "-"], capture_output=True, text=True, check=True).stdout
+    return [re.findall(r"N\d+", page) for page in out.split("\f")[:-1]]
+
+
+def render(path, dpi=72):
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(["pdftoppm", "-r", str(dpi), path, d + "/p"], check=True, timeout=30)
+        return [Image.open(os.path.join(d, f)).convert("L").copy() for f in sorted(os.listdir(d))]
+
+
+def ink(img):
+    return ImageChops.invert(img).point(lambda v: 255 if v > 60 else 0).getbbox()
+
+
+def square(img):
+    """Centre of the solid square, as a fraction of the sheet."""
+    small = img.resize((img.width // 4, img.height // 4), Image.BOX)
+    # Skip the middle band, where the large page number is.
+    rows = [y for y in range(small.height) if not 0.35 < y / small.height < 0.65]
+    pts = [(x, y) for x in range(small.width) for y in rows if small.getpixel((x, y)) < 5]
+    assert pts, "no solid square found"
+    return (sum(p[0] for p in pts) / len(pts) / small.width, sum(p[1] for p in pts) / len(pts) / small.height)
+
+
+def nup():
+    make_pdf("in.pdf", 5)
+    run("--nup", "4", "--border", "-o", "out.pdf", "in.pdf")
+    assert texts("out.pdf") == [["N1", "N2", "N3", "N4"], ["N5"]], texts("out.pdf")
+    x0, y0, x1, y1 = ink(render("out.pdf")[0])
+    assert x0 >= PRINTABLE[0] - 1 and y0 >= PRINTABLE[1] - 1, (x0, y0)
+    assert x1 <= 596 - PRINTABLE[2] + 1 and y1 <= 842 - PRINTABLE[3] + 1, (x1, y1)
+    run("--nup", "2", "--pages", "2-3,5", "-o", "two.pdf", "in.pdf")
+    assert [sorted(t) for t in texts("two.pdf")] == [["N2", "N3"], ["N5"]], texts("two.pdf")
+
+
+def single():
+    make_pdf("in.pdf", 2)
+    run("-o", "out.pdf", "in.pdf")
+    for a, b in zip(render("in.pdf"), render("out.pdf")):
+        diff = ImageChops.difference(a, b.crop((0, 0) + a.size))
+        assert sum(diff.histogram()[128:]) < 0.002 * a.width * a.height, "page moved or scaled"
+
+
+def rotated():
+    """/Rotate, an off-origin crop box and a smaller trim box must not move or turn the content."""
+    make_pdf("in.pdf", 1)
+    data = open("in.pdf", "rb").read()
+    new, n = re.subn(rb"/MediaBox\s*\[[^\]]*\]",
+                     b"/MediaBox [0 0 595 842]/CropBox [20 200 575 822]/TrimBox [60 240 535 782]/Rotate 90", data)
+    assert n == 1
+    open("rot.pdf", "wb").write(new)
+    run("-o", "out.pdf", "rot.pdf")
+    want, got = render("rot.pdf")[0], render("out.pdf")[0]
+    assert want.width > want.height and got.width < got.height
+    got = got.rotate(-90, expand=True)  # landscape pages are turned counter-clockwise onto the paper
+    bw, bg = ink(want), ink(got)
+    assert abs((bw[2] - bw[0]) - (bg[2] - bg[0])) <= 2 and abs((bw[3] - bw[1]) - (bg[3] - bg[1])) <= 2, (bw, bg)
+    crop = ImageChops.difference(want.crop(bw), got.crop((bg[0], bg[1], bg[0] + bw[2] - bw[0], bg[1] + bw[3] - bw[1])))
+    assert sum(crop.histogram()[128:]) < 0.03 * crop.width * crop.height, "content turned the wrong way"
+
+
+def stitch(path, cols, rows, overlap_pt, dpi=72):
+    """Assembles tiles the way a person would: trim, then lay over the strip."""
+    k = dpi / 72
+    tiles = render(path, dpi)
+    assert len(tiles) == cols * rows, len(tiles)
+    box = tuple(round(v * k) for v in (10, 9, 595.276 - 10, 841.89 - 15))
+    w, h = 575.276 * k, 817.89 * k
+    whole = Image.new("L", (round(cols * w - (cols - 1) * overlap_pt * k),
+                            round(rows * h - (rows - 1) * overlap_pt * k)), 255)
+    for i, t in enumerate(tiles):
+        r, c = divmod(i, cols)
+        whole.paste(t.crop(box), (round(c * (w - overlap_pt * k)), round(r * (h - overlap_pt * k))))
+    return whole
+
+
+def poster():
+    # A diagonal line crosses every seam, so any misalignment shows.
+    make_pdf("in.pdf", 1, body="3 setlinewidth 20 20 moveto 575 822 lineto stroke")
+    run("--poster", "2x2", "-o", "out.pdf", "in.pdf")
+    ov = 10 * 72 / 25.4
+    whole = stitch("out.pdf", 2, 2, ov)
+    scale = min((2 * 575.276 - ov) / 595, (2 * 817.89 - ov) / 842)
+    want = render("in.pdf", 72 * scale)[0]
+    canvas = Image.new("L", whole.size, 255)
+    canvas.paste(want, (round((whole.width - want.width) / 2), round((whole.height - want.height) / 2)))
+    # Blur by shrinking: hides one-pixel rounding and the thin trim lines.
+    small = [i.resize((i.width // 6, i.height // 6), Image.BOX) for i in (whole, canvas)]
+    bad = sum(ImageChops.difference(*small).histogram()[110:])
+    assert bad < 0.002 * small[0].width * small[0].height, f"{bad} mismatching cells"
+
+
+def poster_size():
+    make_pdf("in.pdf", 1)
+    run("--poster", "a2", "-o", "out.pdf", "in.pdf")
+    # A2 is 200%: the 60 pt square must come out 120 pt wide.
+    boxes = []
+    for page in render("out.pdf"):
+        dark = page.point(lambda v: 255 if v < 5 else 0).getbbox()
+        if dark:
+            boxes.append(dark)
+    assert any(abs((b[2] - b[0]) - 120) <= 2 for b in boxes), boxes
+
+
+def duplex():
+    make_pdf("in.pdf", 7)
+    run("--duplex", "long", "-o", "out.pdf", "in.pdf")
+    assert texts("out-front.pdf") == [["N1"], ["N3"], ["N5"], ["N7"]], texts("out-front.pdf")
+    assert texts("out-back.pdf") == [["N2"], ["N4"], ["N6"], []], texts("out-back.pdf")
+    x, y = square(render("out-back.pdf")[0])
+    assert x < 0.3 and y < 0.3, (x, y)
+    run("--duplex", "short", "-o", "s.pdf", "in.pdf")
+    x, y = square(render("s-back.pdf")[0])
+    assert x > 0.7 and y > 0.7, (x, y)
+    x, y = square(render("s-front.pdf")[0])
+    assert x < 0.3 and y < 0.3, (x, y)
+    run("--duplex", "long", "--nup", "2", "-o", "n.pdf", "in.pdf")
+    assert [sorted(t) for t in texts("n-front.pdf")] == [["N1", "N2"], ["N5", "N6"]], texts("n-front.pdf")
+    assert [sorted(t) for t in texts("n-back.pdf")] == [["N3", "N4"], ["N7"]], texts("n-back.pdf")
+    run("--duplex", "long", "--sheets", "3-", "--pass", "back", "-o", "r.pdf", "in.pdf")
+    assert texts("r-back.pdf") == [["N6"], []] and not os.path.exists("r-front.pdf")
+
+
+def annotations():
+    """Stamps and filled form fields live outside the page content."""
+    make_pdf("in.pdf", 1)
+    data = open("in.pdf", "rb").read()
+    form = b"0 0 1 rg 0 0 100 100 re f"
+    extra = (b"\n900 0 obj <</Type/Annot/Subtype/Stamp/F 4/Rect[400 100 500 200]/AP<</N 901 0 R>>>> endobj\n"
+             b"901 0 obj <</Type/XObject/Subtype/Form/BBox[0 0 100 100]/Length %d>> stream\n%s\nendstream endobj\n"
+             % (len(form), form))
+    data, n = re.subn(rb"/MediaBox", b"/Annots[900 0 R]/MediaBox", data)
+    assert n == 1
+    cut = data.rindex(b"trailer") if b"trailer" in data else len(data)
+    open("ann.pdf", "wb").write(data[:cut] + extra + data[cut:])  # qpdf rebuilds the table
+    run("-o", "out.pdf", "ann.pdf")
+    page = render("out.pdf")[0]
+    assert page.getpixel((450, 692)) < 128, "the stamp was lost"
+
+
+def errors():
+    make_pdf("in.pdf", 2)
+    for args, code in ([["in.pdf"], 2], [["--nup", "3", "-o", "x.pdf", "in.pdf"], 1],
+                       [["--nup", "2", "--poster", "2x2", "-o", "x.pdf", "in.pdf"], 2],
+                       [["--poster", "0x2", "-o", "x.pdf", "in.pdf"], 1],
+                       [["--pages", "3", "-o", "x.pdf", "in.pdf"], 2],
+                       [["--sheets", "1", "-o", "x.pdf", "in.pdf"], 2],
+                       [["-o", "x.pdf", "missing.pdf"], 1], [["-o", "no/dir/x.pdf", "in.pdf"], 1]):
+        p = run(*args, ok=False)
+        assert p.returncode == code and p.stderr.startswith("vprint: "), (args, p.returncode, p.stderr)
+    open("junk.pdf", "w").write("not a pdf")
+    assert run("-o", "x.pdf", "junk.pdf", ok=False).returncode == 1
+    assert not os.path.exists("x.pdf") and not os.path.exists("x.pdf.partial")
+
+
+with tempfile.TemporaryDirectory() as work:
+    os.chdir(work)
+    globals()[CASE]()
+    os.chdir("/")
