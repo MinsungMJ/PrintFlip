@@ -1,0 +1,17 @@
+#!/bin/sh
+# Adds the printer, or gives an existing one the new PPD. A missing printer is not an error.
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+QUEUE=Canon_G1910
+PPD_DIR=/Library/Printers/PPDs/Contents/Resources
+PPD=$PPD_DIR/Canon-PIXMA-G1910.ppd
+
+mkdir -p "$PPD_DIR" || exit 1
+install -o root -g wheel -m 644 /Library/Printers/vPrinter/Canon-PIXMA-G1910.ppd "$PPD" || exit 1
+
+if lpstat -v "$QUEUE" >/dev/null 2>&1; then
+  lpadmin -p "$QUEUE" -P "$PPD" || exit 1
+  exit 0
+fi
+uri=$(lpinfo --include-schemes usb --timeout 20 -v 2>/dev/null | sed -n 's|^direct \(usb://Canon/G1010.*\)$|\1|p' | head -1)
+[ -n "$uri" ] || { echo "G1910 not found on USB; driver installed without adding a printer."; exit 0; }
+lpadmin -p "$QUEUE" -D "Canon G1910" -L USB -E -v "$uri" -P "$PPD" -o printer-is-shared=false

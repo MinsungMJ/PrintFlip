@@ -1,0 +1,17 @@
+%!PS
+<< /PageSize [595 842] >> setpagedevice
+/F {/Helvetica-Bold findfont exch scalefont setfont} def
+% frame exactly 5 mm inside the printable area (x10-585, y15-833)
+/m 14.17 def 0.5 setlinewidth 10 m add 15 m add 575 m 2 mul sub 818 m 2 mul sub rectstroke
+22 F 50 770 moveto (vPrinter test - G1910) show
+11 F 50 752 moveto (TOP of page.  Frame should be 5 mm + margin from each edge.) show
+/bar { /b exch def /g exch def /r exch def /y exch def /t exch def
+ r g b setrgbcolor 50 y 330 40 rectfill 0 setgray 12 F 390 y 15 add moveto t show } def
+(CYAN) 690 0 1 1 bar (MAGENTA) 640 1 0 1 bar (YELLOW) 590 1 1 0 bar (BLACK) 540 0 0 0 bar
+(RED) 490 1 0 0 bar (GREEN) 440 0 1 0 bar (BLUE) 390 0 0 1 bar
+0 1 32 { /i exch def i 32 div setgray 50 i 10 mul add 340 10 30 rectfill } for 0 setgray 390 350 moveto (GRAY RAMP) show
+0.5 setlinewidth 50 200 283.46 100 rectstroke 11 F 55 285 moveto (This box must measure 100 mm wide) show
+0 1 10 { /i exch def 50 i 28.346 mul add 200 moveto 0 12 rlineto stroke } for
+/Helvetica findfont 6 scalefont setfont 55 262 moveto (6 pt text: The quick brown fox jumps over the lazy dog 0123456789) show
+/Helvetica findfont 9 scalefont setfont 55 245 moveto (9 pt text: The quick brown fox jumps over the lazy dog) show
+11 F 50 60 moveto (BOTTOM of page) show showpage

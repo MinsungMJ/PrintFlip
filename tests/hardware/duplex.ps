@@ -1,0 +1,20 @@
+%!PS
+% Four pages for checking manual duplex: order, and which way up the backs are.
+/centre { dup stringwidth pop 2 div 297.5 exch sub 3 -1 roll moveto show } def
+1 1 4 {
+  /i exch def
+  << /PageSize [595 842] >> setpagedevice
+  0 setgray
+  /Helvetica-Bold findfont 16 scalefont setfont
+  i 2 mod 1 eq
+    { 790 (RELOAD: this edge DOWN, this side facing AWAY from you) centre }
+    { 790 (TOP of back side) centre } ifelse
+  2 setlinewidth 60 775 moveto 475 0 rlineto stroke
+  297.5 760 moveto -14 -24 rlineto 28 0 rlineto closepath fill
+  /Helvetica-Bold findfont 260 scalefont setfont 340 i 10 string cvs centre
+  /Helvetica findfont 18 scalefont setfont
+  290 i 2 mod 1 eq { (front) } { (back) } ifelse centre
+  80 (BOTTOM) centre
+  60 60 60 24 rectfill
+  showpage
+} for

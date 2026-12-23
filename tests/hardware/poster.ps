@@ -1,0 +1,22 @@
+%!PS
+% One A4 page for checking a 2x2 poster on A4 (margins 10/10/9/15 pt, 10 mm
+% overlap). Shapes cross both seams; the rulers are 200 mm once assembled.
+<< /PageSize [595 842] >> setpagedevice
+/scale 1150.552 28.3465 sub 595 div def
+/len 200 72 mul 25.4 div scale div def
+/centre { dup stringwidth pop 2 div 297.5 exch sub 3 -1 roll moveto show } def
+0 setgray 1 setlinewidth
+25 25 545 792 rectstroke
+25 25 moveto 570 817 lineto stroke 25 817 moveto 570 25 lineto stroke
+0 0.6 1 setrgbcolor 3 setlinewidth 297.5 421 200 0 360 arc stroke
+1 0 0.5 setrgbcolor 297.5 421 120 0 360 arc stroke
+0 setgray /Helvetica-Bold findfont 40 scalefont setfont 740 (POSTER TEST) centre
+/Helvetica findfont 14 scalefont setfont 410 (SEAM - this text crosses the join) centre
+0.7 setlinewidth
+/ruler { 0 0 moveto len 0 lineto stroke 0 1 20 { dup 5 mod 0 eq { 12 } { 7 } ifelse
+  exch len mul 20 div 0 moveto 0 exch rlineto stroke } for } def
+gsave 297.5 len 2 div sub 130 translate ruler grestore
+/Helvetica findfont 11 scalefont setfont 112 (200 mm after assembly) centre
+gsave 80 421 len 2 div sub translate 90 rotate ruler grestore
+gsave 100 421 translate 90 rotate -55 0 moveto (200 mm after assembly) show grestore
+showpage

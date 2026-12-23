@@ -1,0 +1,317 @@
+Makes the PIXMA G1910 print without pauses, as with Canon's own driver.
+
+Ink: with Gutenprint's ink amount the printer rests for 11 to 16 seconds after every 10 seconds or so of printing.
+The density setting was applied to a sub-ink that does not exist, so it had no effect. 70 % on plain paper gives
+about the same mix of dot sizes as Canon's driver.
+
+Job structure: raster mode stays on between pages, unchanged settings are not repeated, and blank areas are skipped.
+Without this, color jobs stop for 1 to 2 seconds several times.
+
+Job header and commands: the same as Canon's driver sends, in the same order (adds ESC (w and ESC (C).
+Without this, the printer rests for 5 to 7 seconds at a time from the fourth full page on.
+
+Also prints the last 8 lines of the page, which were lost when the page height is a multiple of 8.
+
+--- a/src/main/canon-media.h
++++ b/src/main/canon-media.h
+@@ -2386,7 +2386,7 @@
+ DECLARE_PAPERS(canon_PIXMA_TS8000);
+ 
+ static const canon_paper_t canon_PIXMA_G1000_papers[] = { /* Esc (w for those that use it */
+-  { "Plain",		N_ ("Plain Paper"),			0x00,0x00,0x00,0x00,1.00, 0.25, 0.500, 0, 0, 0 },
++  { "Plain",		N_ ("Plain Paper"),			0x00,0x00,0x00,0x00,0.70, 0.25, 0.500, 0, 0, 0 },
+   { "PhotoPlusGloss2",  N_ ("Photo Paper Plus Glossy II"),	0x1d,0x23,0x32,0x03,0.78, 0.25, 0.500, 0, 0, 0 },/* PPGgold */
+   { "PhotoProLuster",	N_ ("Photo Paper Pro Luster"),		0x25,0x28,0x3f,0x11,0.78, 0.25, 0.500, 0, 0, 0 },/* PPproLuster */
+   { "PhotoProSemiGloss",N_ ("Photo Paper Plus Semi-gloss"),	0x1a,0x1f,0x2a,0x06,0.78, 0.25, 0.500, 0, 0, 0 },
+--- a/src/main/print-canon.c
++++ b/src/main/print-canon.c
+@@ -46,6 +46,7 @@
+ #include <gutenprint/gutenprint-intl-internal.h>
+ #include <string.h>
+ #include <stdio.h>
++#include <time.h>
+ #if defined(HAVE_VARARGS_H) && !defined(HAVE_STDARG_H)
+ #include <varargs.h>
+ #else
+@@ -256,6 +257,8 @@
+   int is_first_page;
+   double cd_inner_radius;
+   double cd_outer_radius;
++  char ink_order[16];   /* ESC (L waiting for the first ink of the page */
++  size_t ink_order_bytes;
+ } canon_privdata_t;
+ 
+ static const canon_modeuse_t* select_media_modes(stp_vars_t *v, const canon_paper_t* media_type,const canon_modeuselist_t* mlist);
+@@ -5400,6 +5403,126 @@
+   canon_cmd( v,ESC28,0x77, 1, arg_ESCw_1 );
+ }
+ 
++/*
++ * The G1000 family pauses while printing unless jobs are built like those of
++ * Canon's own driver: same job header, same commands in the same order,
++ * raster mode is kept between pages, unchanged settings are not sent again,
++ * and blank blocks are skipped instead of sent.
++ */
++static int
++canon_is_continuous(const canon_cap_t *caps)
++{
++  return !strcmp(caps->name, "PIXMA G1000");
++}
++
++typedef struct
++{
++  char *data;
++  size_t bytes;
++} canon_setup_t;
++
++static void
++canon_collect_setup(void *data, const char *buffer, size_t bytes)
++{
++  canon_setup_t *setup = (canon_setup_t *) data;
++  setup->data = stp_realloc(setup->data, setup->bytes + bytes);
++  memcpy(setup->data + setup->bytes, buffer, bytes);
++  setup->bytes += bytes;
++}
++
++/* send the collected commands whose letter is listed (or is not listed) */
++static void
++canon_send_setup(const stp_vars_t *v, const char *data, size_t bytes,
++                 const char *letters, int listed)
++{
++  size_t i, length;
++  for (i = 0; i + 5 <= bytes; i += length) {
++    length = 5 + (unsigned char) data[i + 3] +
++      256 * (unsigned char) data[i + 4];
++    if (i + length <= bytes && !!strchr(letters, data[i + 2]) == listed)
++      stp_zfwrite(data + i, length, 1, v);
++  }
++}
++
++static void canon_init_printer(const stp_vars_t *v, canon_privdata_t *init);
++
++static void
++canon_begin_page(stp_vars_t *v, canon_privdata_t *init)
++{
++  static canon_setup_t previous = { NULL, 0 }; /* setup of the page before */
++  canon_setup_t setup = { NULL, 0 };
++  stp_outfunc_t outfunc = stp_get_outfunc(v);
++  void *outdata = stp_get_outdata(v);
++  const char *page, *once = "bcdtpPlv", *each = "qbIJe";
++  size_t start = 0, bytes, i, length;
++  int gray = 0;
++
++  init->ink_order_bytes = 0;
++  if (!canon_is_continuous(init->caps)) {
++    canon_init_printer(v, init);
++    return;
++  }
++  stp_set_outfunc(v, canon_collect_setup);
++  stp_set_outdata(v, &setup);
++  canon_init_printer(v, init);
++  stp_set_outfunc(v, outfunc);
++  stp_set_outdata(v, outdata);
++
++  /* page setup starts at ESC (b; what comes before is sent once per job */
++  while (start + 3 < setup.bytes && memcmp(setup.data + start, "\033(b", 3))
++    start++;
++  page = setup.data + start;
++  bytes = setup.bytes - start;
++
++  if (init->is_first_page || bytes != previous.bytes ||
++      memcmp(page, previous.data, bytes)) {
++    if (!init->is_first_page)
++      canon_cmd(v,ESC28,0x62,1,0);
++    stp_zfwrite(setup.data, start, 1, v);
++    for (i = 0; once[i]; i++) {
++      char letter[2] = { once[i], 0 };
++      canon_send_setup(v, page, bytes, letter, 1);
++    }
++    canon_send_setup(v, page, bytes, "bcdtpPlvqIJeL", 0);
++    for (i = 0; i + 5 < bytes; i += length) {
++      length = 5 + (unsigned char) page[i + 3] +
++        256 * (unsigned char) page[i + 4];
++      if (page[i + 2] == 'c')
++        gray = page[i + 5] == 0x31;
++    }
++    if (!init->pt || !init->pt->media_code_w)
++      canon_cmd(v,ESC28,0x77,1,0);     /* ESC (w: known for plain paper only */
++    canon_cmd(v,ESC28,0x43,1,gray);    /* ESC (C */
++  }
++  for (i = 0; each[i]; i++) {
++    char letter[2] = { each[i], 0 };
++    canon_send_setup(v, page, bytes, letter, 1);
++  }
++  /* the order of the inks follows the first skip */
++  for (i = 0; i + 5 <= bytes; i += length) {
++    length = 5 + (unsigned char) page[i + 3] +
++      256 * (unsigned char) page[i + 4];
++    if (page[i + 2] == 'L' && length <= sizeof(init->ink_order)) {
++      memcpy(init->ink_order, page + i, length);
++      init->ink_order_bytes = length;
++    }
++  }
++
++  if (previous.data)
++    stp_free(previous.data);
++  previous.bytes = bytes;
++  previous.data = stp_malloc(bytes);
++  memcpy(previous.data, page, bytes);
++  stp_free(setup.data);
++}
++
++static void
++canon_send_ink_order(const stp_vars_t *v, const canon_privdata_t *pd)
++{
++  if (pd->ink_order_bytes)
++    stp_zfwrite(pd->ink_order, pd->ink_order_bytes, 1, v);
++}
++
+ static void
+ canon_init_printer(const stp_vars_t *v, canon_privdata_t *init)
+ {
+@@ -5409,6 +5532,8 @@
+   /* init printer */
+   if (init->is_first_page) {
+     canon_init_resetPrinter(v,init);     /* ESC [K */
++    if (canon_is_continuous(init->caps))
++      canon_cmd(v,ESC28,0x54,3,0x03,0x04,0x04); /* ESC (T: both cartridges */
+     canon_init_setESC_M(v,init);         /* ESC (M */
+     canon_init_setDuplex(v,init);        /* ESC ($ */
+   }
+@@ -5450,6 +5575,14 @@
+ static void
+ canon_deinit_printer(const stp_vars_t *v, const canon_privdata_t *init)
+ {
++  if (canon_is_continuous(init->caps)) {
++    /* canon_end_job or the next page ends raster mode if needed */
++    canon_send_ink_order(v, init);     /* still waiting if the page is blank */
++    canon_cmd(v,ESC28,0x65, 2, 0, 1);
++    stp_putc(0x0c,v);
++    return;
++  }
++
+   /* eject page */
+   stp_putc(0x0c,v);
+ 
+@@ -5465,6 +5598,15 @@
+   const canon_cap_t * caps = canon_get_model_capabilities(v);
+   (void)image;
+ 
++  if (canon_is_continuous(caps)) {
++    char datetime[16] = "20260101000000";
++    time_t now = time(NULL);
++    struct tm *local = localtime(&now);
++    if (local)
++      strftime(datetime, sizeof(datetime), "%Y%m%d%H%M%S", local);
++    stp_zprintf(v, prexml_G1000, datetime);
++    return 1;
++  }
+   /* output XML for iP2700 and other devices */
+   if (caps->features & CANON_CAP_XML) {
+     int length=strlen(prexml_iP2700); /* 680 */
+@@ -5479,6 +5621,8 @@
+   const canon_cap_t * caps = canon_get_model_capabilities(v);
+   (void)image;
+ 
++  if (canon_is_continuous(caps))
++    canon_cmd(v,ESC28,0x62,1,0);
+   canon_cmd(v,ESC40,0,0);
+   /* output XML for iP2700 and other devices */
+   if (caps->features & CANON_CAP_XML) {
+@@ -5716,7 +5860,7 @@
+ 	    stp_dprintf(STP_DBG_CANON, v, "canon_setup_channels: loop subchannels for shades %d\n", i);
+             if(i > 0 && secondary_density_control[channel])
+               density *= get_double_param(v, secondary_density_control[channel]);
+-            stp_channel_set_density_adjustment(v,channel,subchannel,density);
++            stp_channel_set_density_adjustment(v,channel,i,density);
+           }
+ 	  if (is_black_channel)
+ 	    stp_channel_set_black_channel(v, channel);
+@@ -6162,7 +6306,7 @@
+ 
+ 
+   /* init the printer */
+-  canon_init_printer(v, &privdata);
++  canon_begin_page(v, &privdata);
+ 
+   /* initialize weaving for S200 for resolutions > 360dpi */
+   if (privdata.mode->flags & MODE_FLAG_WEAVE)
+@@ -6661,6 +6805,42 @@
+ }
+ 
+ 
++/* a block is blank if it holds nothing but ends of lines */
++static int canon_block_is_blank(const canon_privdata_t* pd,int i,unsigned int max_length)
++{
++  const unsigned char* p = pd->comp_buf + i * max_length;
++  while(p < pd->channels[i].comp_buf_offset)
++    if(*p++ != 0x80)
++      return 0;
++  return 1;
++}
++
++/* write the finished block of every ink; emptylines counts blank blocks not sent yet */
++static void canon_write_blocks(stp_vars_t *v,canon_privdata_t* pd,unsigned int max_length)
++{
++  int i, blank = 1;
++
++  if(canon_is_continuous(pd->caps)){
++    for(i=0;i<pd->num_channels;i++)
++      blank = blank && canon_block_is_blank(pd,i,max_length);
++    if(blank){
++      pd->emptylines += 1;
++      return;
++    }
++    if(pd->emptylines)
++      canon_cmd(v,ESC28,0x65, 2, pd->emptylines >> 8, pd->emptylines & 255);
++    pd->emptylines = 0;
++    canon_send_ink_order(v,pd);
++    pd->ink_order_bytes = 0;
++  }
++  for(i=0;i<pd->num_channels;i++)
++    if(canon_is_continuous(pd->caps) && canon_block_is_blank(pd,i,max_length))
++      stp_zfwrite("\033(F\0\0", 5, 1, v); /* keeps the order of the inks */
++    else
++      canon_write_block(v,pd,pd->comp_buf + i * max_length,pd->channels[i].comp_buf_offset);
++}
++
++
+ static void canon_write_multiraster(stp_vars_t *v,canon_privdata_t* pd,int y){
+     int i;
+     /*int raster_lines_per_block = pd->caps->raster_lines_per_block;*/
+@@ -6670,8 +6850,7 @@
+     if(!(y % raster_lines_per_block)){
+         if(y != 0){
+             /* write finished blocks */
+-            for(i=0;i<pd->num_channels;i++)
+-                canon_write_block(v,pd,pd->comp_buf + i * max_length,pd->channels[i].comp_buf_offset);
++            canon_write_blocks(v,pd,max_length);
+         }
+         /* reset start offsets */
+         for(i=0;i<pd->num_channels;i++)
+@@ -6695,9 +6874,9 @@
+                   *(pd->channels[i].comp_buf_offset) = 0x80; /* terminate the line */
+                   ++pd->channels[i].comp_buf_offset;
+                 }
+-                canon_write_block(v,pd,pd->comp_buf + i * max_length,pd->channels[i].comp_buf_offset);
+             }
+         }
++        canon_write_blocks(v,pd,max_length);
+     }
+ }
+ 
+--- a/src/main/print-canon.h
++++ b/src/main/print-canon.h
+@@ -667,6 +667,12 @@
+ 
+ static const char* prexml_iP2700 ="<?xml version=\"1.0\" encoding=\"utf-8\" ?><cmd xmlns:ivec=\"http://www.canon.com/ns/cmd/2008/07/common/\"><ivec:contents><ivec:operation>StartJob</ivec:operation><ivec:param_set servicetype=\"print\"><ivec:jobID>00000001</ivec:jobID><ivec:bidi>0</ivec:bidi></ivec:param_set></ivec:contents></cmd><?xml version=\"1.0\" encoding=\"utf-8\" ?><cmd xmlns:ivec=\"http://www.canon.com/ns/cmd/2008/07/common/\" xmlns:vcn=\"http://www.canon.com/ns/cmd/2008/07/canon/\"><ivec:contents><ivec:operation>VendorCmd</ivec:operation><ivec:param_set servicetype=\"print\"><vcn:ijoperation>ModeShift</vcn:ijoperation><vcn:ijmode>1</vcn:ijmode><ivec:jobID>00000001</ivec:jobID></ivec:param_set></ivec:contents></cmd>";
+ 
++/* job header of Canon's own driver for the G1000 family; %s is the local time */
++static const char prexml_G1000[] =
++  "<?xml version=\"1.0\" encoding=\"utf-8\" ?><cmd xmlns:ivec=\"http://www.canon.com/ns/cmd/2008/07/common/\" xmlns:vcn=\"http://www.canon.com/ns/cmd/2008/07/canon/\"><ivec:contents><ivec:operation>StartJob</ivec:operation><ivec:param_set servicetype=\"print\"><ivec:jobID>00000001</ivec:jobID><ivec:bidi>0</ivec:bidi><ivec:jobname>vPrinter</ivec:jobname><ivec:username>vPrinter</ivec:username><ivec:computername>vPrinter</ivec:computername><ivec:job_description>vPrinter</ivec:job_description><vcn:host_environment>windows</vcn:host_environment></ivec:param_set></ivec:contents></cmd>"
++  "<?xml version=\"1.0\" encoding=\"utf-8\" ?><cmd xmlns:ivec=\"http://www.canon.com/ns/cmd/2008/07/common/\"><ivec:contents><ivec:operation>SetJobConfiguration</ivec:operation><ivec:param_set servicetype=\"print\"><ivec:jobID>00000001</ivec:jobID><ivec:datetime>%s</ivec:datetime></ivec:param_set></ivec:contents></cmd>"
++  "<?xml version=\"1.0\" encoding=\"utf-8\" ?><cmd xmlns:ivec=\"http://www.canon.com/ns/cmd/2008/07/common/\" xmlns:vcn=\"http://www.canon.com/ns/cmd/2008/07/canon/\"><ivec:contents><ivec:operation>VendorCmd</ivec:operation><ivec:param_set servicetype=\"print\"><vcn:ijoperation>ModeShift</vcn:ijoperation><vcn:ijmode>1</vcn:ijmode><ivec:jobID>00000001</ivec:jobID></ivec:param_set></ivec:contents></cmd>";
++
+ static const char* postxml_iP2700 ="<?xml version=\"1.0\" encoding=\"utf-8\" ?><cmd xmlns:ivec=\"http://www.canon.com/ns/cmd/2008/07/common/\"><ivec:contents><ivec:operation>EndJob</ivec:operation><ivec:param_set servicetype=\"print\"><ivec:jobID>00000001</ivec:jobID></ivec:param_set></ivec:contents></cmd>";
+ 
+ #endif

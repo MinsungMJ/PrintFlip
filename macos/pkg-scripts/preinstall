@@ -1,0 +1,4 @@
+#!/bin/sh
+# Start clean so files from an older version do not linger.
+rm -rf /Library/Printers/vPrinter
+exit 0
