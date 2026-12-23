@@ -1,76 +1,132 @@
-# vPrinterServer
+# PrintFlip
 
-Windows만 지원하는 프린터를 macOS와 Linux에서 쓰기 위한 도구. 첫 대상은 Canon PIXMA G1910이다.
-전체 계획과 진행 상황은 [docs/PLAN.md](docs/PLAN.md)에 있다.
+[🇰🇷 | 한국어](README_KR.md)
 
-- G1910용 macOS 드라이버: `macos/`. macOS 27.3.1(M4)에서 일반 용지 컬러, 흑백, 고품질 출력을 확인했다. 사진 용지는 아직 확인 전이다.
-- macOS 앱 PrintFlip: `macos/app/`. 0.2.1까지의 이름은 vPrinter였다.
-- 레이아웃 명령줄 도구: `vprint`
+<img src="macos/app/icon/AppIcon.iconset/icon_128x128.png" width="96" alt="PrintFlip icon">
 
-## macOS 드라이버 설치
+**Use the Windows-only Canon PIXMA G1910 on your Mac, and print double-sided, several pages per sheet, or posters.**
 
-Xcode Command Line Tools가 필요하다. 없으면 스크립트가 설치 창을 연다.
-프린터를 USB로 연결하고 켠 다음 터미널에서 실행한다. `sudo`는 붙이지 않는다.
+PrintFlip comes in two parts. You can install both or only one.
+
+| Part | What it does |
+|---|---|
+| **G1910 driver** | Adds the printer to macOS, so you can print from your Mac apps with ⌘P. |
+| **PrintFlip app** | Opens a PDF, shows how it will look on paper, and prints it with the layout you choose. |
+
+## What you can print
+
+- **Double-sided by hand:** the app prints the fronts, shows you how to turn the paper over, then prints the backs.
+- **Several pages on one sheet:** 2, 4, 6, 8, 9 or 16.
+- **Posters:** one page spread over up to 10 × 10 sheets, or enlarged to A3, A2, A1 or A0.
+- **Reprints after a paper jam:** choose only the sides and sheets that went wrong.
+
+## Supported printers and systems
+
+| | Supported | Tested on paper |
+|---|---|---|
+| **Driver** | Canon PIXMA G1910, connected by USB | G1910 with plain A4 paper: color, black and white, high quality |
+| **App** | Any printer already added to your Mac; paper sizes A4 and Letter | Canon PIXMA G1910 with A4 |
+| **macOS** | 13 or later | macOS 27.3.1 on a Mac mini (M4) |
+
+Good to know:
+
+- **Photo paper** can be selected but has not been tested. Neither has printing directly from office apps such as Word.
+- **Intel Macs** and macOS versions other than 27.3.1 have not been tested.
+- **Other Canon G series printers** are not supported by the driver.
+- **Linux** has no G1910 printing yet. Only the `vprint` command, which rearranges PDF pages, works there. See the [developer notes](docs/DEVELOPMENT.md) (in Korean).
+- **Windows** is not supported. Use Canon's own driver there.
+
+## Install
+
+You need an internet connection and Apple's free Command Line Tools. If they are missing, the installer opens a window to install them. When that finishes, run the same command again.
+
+### 1. Download
+
+On this page, choose **Code → Download ZIP** and unzip it. Then open **Terminal** and go to the folder:
+
+```bash
+cd ~/Downloads/PrintFlip-main
+```
+
+### 2. Install the G1910 driver
+
+Skip this step if you only want the app for another printer.
+
+Connect the printer by USB, turn it on, and run:
 
 ```bash
 bash macos/install.sh
 ```
 
-Gutenprint 소스를 내려받아 체크섬을 확인하고, 빌드와 자체 검사를 거쳐 설치한 뒤 `Canon G1910` 프린터를 추가한다.
-설치 위치는 `/Library/Printers/vPrinter`다. 제거할 때는 다음을 실행한다.
+Enter your Mac password when asked. The driver is built on your Mac, so the first installation can take a while. When it is done, **Canon G1910** appears in your list of printers.
 
-```bash
-sudo bash /Library/Printers/vPrinter/uninstall.sh
-```
-
-패키지만 만들려면 `bash macos/build.sh`를 실행한다. 결과는 `macos/dist/`에 생긴다.
-
-## macOS 앱 설치
-
-PrintFlip은 PDF를 미리 보면서 모아찍기, 포스터, 수동 양면을 골라 인쇄하는 앱이다. 화면은 영어다. macOS 27.3.1(M4)에서 수동 양면, 2×2 포스터, 4쪽 모아찍기 출력을 확인했다. 여러 장을 찍을 때 매우 느려지던 문제는 드라이버 0.2.1에서 해결했다.
-드라이버와 마찬가지로 Command Line Tools만 있으면 된다. `macos/`와 `layout/` 폴더가 나란히 있어야 한다.
+### 3. Install the PrintFlip app
 
 ```bash
 bash macos/install-app.sh
 ```
 
-예전 vPrinter 앱과 그 메뉴 항목이 있으면 함께 지운다. 드라이버는 그대로 쓴다.
+PrintFlip opens when it is ready. You will find it in your Applications folder.
 
-설치하면 다른 앱의 인쇄창에서도 문서를 보낼 수 있다. 인쇄창 아래쪽 PDF 메뉴에서 "Open in PrintFlip"을 고른다. Chrome처럼 자체 인쇄창을 쓰는 앱에서는 먼저 시스템 인쇄창을 연다.
-메뉴 항목은 `~/Library/PDF Services`에 있는 앱 별칭이다. 앱과 메뉴 항목은 함께 제거한다.
+## Use
+
+### Print normally
+
+Press **⌘P** in any app and choose **Canon G1910**.
+
+### Print with PrintFlip
+
+1. Open PrintFlip and drop a PDF on the window.
+2. Under **Layout**, choose **Single**, **Multi-page** or **Poster**. The preview shows every sheet.
+3. Choose your printer, check the paper size, and click **Print**.
+
+To keep the result as a file instead, click **Save as PDF…**.
+
+### Send a document from another app
+
+In the print dialog, open the **PDF** menu and choose **Open in PrintFlip**. Chrome shows its own print window first, so open the system print dialog from there.
+
+### Print double-sided
+
+1. Under **Double-sided (manual)**, choose **Flip on long edge** to turn pages like a book, or **Flip on short edge** to turn them like a wall calendar.
+2. Click **Print** and wait until all fronts have come out.
+3. Turn the paper over and reload it as the pictures show. They are drawn for printers with a rear tray, like the G1910.
+4. Click **Continue with Backs**.
+
+Try a short document first.
+
+### Put a poster together
+
+From the second column and row on, cut along the gray lines at the left and top. Then glue each sheet over its neighbor.
+
+## If something goes wrong
+
+| Problem | What to do |
+|---|---|
+| The printer was not found | Check the USB cable and the power, then run `bash macos/install.sh` again. |
+| The job disappears and no paper comes out | In the print dialog, set the paper type to **Plain Paper**. The printer drops jobs with settings it does not know, without an error. |
+| The backs are upside down | Choose the other **Flip on … edge** setting. |
+| Paper jammed while printing double-sided | Set **Sides** and **Sheets** to what is missing and print again. |
+| "Open in PrintFlip" is missing | Run `bash macos/install-app.sh` again. |
+
+## Update or remove
+
+To update, download the new version and run the installers again.
+
+To remove the app:
 
 ```bash
 bash macos/uninstall-app.sh
 ```
 
-화면을 뺀 로직은 `bash macos/app/tests/run.sh`로 시험한다. `swiftc`와 `clang++`가 필요하고 Linux에서도 된다.
-아이콘은 `macos/app/icon/`의 SVG를 고친 뒤 `make-iconset.sh`로 다시 만든다. Google Chrome이 필요하다.
-
-## vprint 빌드
+To remove the driver and the printer:
 
 ```bash
-# Ubuntu/Debian
-sudo apt install build-essential cmake pkg-config libqpdf-dev
-# macOS
-brew install cmake pkg-config qpdf
-
-cmake -S . -B build && cmake --build build
+sudo bash /Library/Printers/vPrinter/uninstall.sh
 ```
 
-테스트에는 Ghostscript, poppler, Python Pillow도 필요하다.
+## About
 
-```bash
-ctest --test-dir build -j8 --output-on-failure
-```
+The driver is based on [Gutenprint](https://gimp-print.sourceforge.io/), which the installer downloads and adjusts for the G1910. PrintFlip is not made or endorsed by Canon.
 
-## 사용 예
-
-```bash
-vprint --nup 4 --border -o out.pdf in.pdf      # 한 장에 4쪽
-vprint --poster 2x2 -o out.pdf in.pdf          # 4장으로 나눈 포스터
-vprint --poster a2 -o out.pdf in.pdf           # A2 크기 포스터
-vprint --duplex long -o out.pdf in.pdf         # out-front.pdf, out-back.pdf
-vprint --duplex long --nup 2 -d 프린터 in.pdf  # 앞면 출력, 안내, 뒷면 출력
-```
-
-`-d`에는 PDF를 받는 일반 CUPS 큐를 지정한다. raw 큐를 지정하면 PDF 원문이 프린터로 전송되므로 쓰면 안 된다.
+Building and testing are described in the [developer notes](docs/DEVELOPMENT.md) (in Korean).
