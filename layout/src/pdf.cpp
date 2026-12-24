@@ -183,9 +183,9 @@ void PdfSource::write(const std::string& path, const std::vector<Sheet>& sheets,
     std::string content;
     QPDFObjectHandle xobjects = QPDFObjectHandle::newDictionary();
     if (index >= 0) {
-      const Sheet& sheet = sheets.at(static_cast<size_t>(index));
+      Sheet sheet = sheets.at(static_cast<size_t>(index));
+      if (rotate180) sheet = turned(sheet, paper);
       content = sheetContent(sheet, impl_->to_origin);
-      if (rotate180) content = "q " + cm(halfTurn(paper)) + content + "Q\n";
       for (const Placement& p : sheet.pages) {
         auto it = copied.find(p.page);
         if (it == copied.end())

@@ -151,9 +151,18 @@ func job(_ plan: Plan, _ cups: FakeCUPS, _ log: Log) -> PrintJob {
     equal(try plan(s).printOptions, ["PageSize=Letter", "number-up=1", "print-scaling=none", "sides=one-sided"])
     s.kind = .poster
     equal(try plan(s).printOptions.last, "sides=one-sided")
-    // Turned about the printable area: 10 + 585.276 and 15 + 832.89
-    let turn = vp_half_turn(Paper.a4.size)
-    check(abs(turn.w - 595.276) < 0.001 && abs(turn.h - 847.89) < 0.001, "half turn, got \(turn)")
+    // Turned backs: a full-size page keeps its place on the paper, others use the printable area.
+    s = Settings()
+    s.duplex = .longEdge
+    equal(try plan(s).turnedSides.count, 0)
+    s.duplex = .shortEdge
+    p = try plan(s)
+    equal(p.turnedSides.count, p.sides.count)
+    func sum(_ p: Plan) -> Double { p.sides[1].placements[0].f + p.turnedSides[1].placements[0].f }
+    check(abs(sum(p) - 841.89) < 0.001, "full-size back, got \(sum(p))")
+    s.kind = .nup
+    p = try plan(s)
+    check(abs(sum(p) - (15 + 832.89)) < 0.001, "back with several pages, got \(sum(p))")
 
     // Which printer is chosen without asking
     let queues = ["Office", "Canon_G1910", "Home"]

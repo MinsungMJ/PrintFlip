@@ -36,10 +36,6 @@ struct Paper {
   Rect printable() const { return {left, bottom, size.w - right, size.h - top}; }
 };
 
-// Turns a sheet by 180 degrees about the middle of its printable area. The margins are
-// uneven, so turning it about the middle of the paper would push content out of reach.
-Matrix halfTurn(const Paper& paper);
-
 struct Placement {
   int page = 0;    // 0-based source page
   Matrix matrix;   // maps the source page box (0,0)-(w,h) onto the sheet
@@ -60,6 +56,7 @@ struct Sheet {
   std::vector<Placement> pages;
   std::vector<Line> lines;
   std::vector<Label> labels;
+  bool full_size = false;  // a page at 100%, placed on the paper and not on its printable area
 };
 
 struct NupOptions {
@@ -98,6 +95,12 @@ struct DuplexPlan {
   std::vector<int> fronts, backs;
   bool rotate_backs = false;  // turn the back sides by 180 degrees
 };
+
+// The same sheet by 180 degrees, for backs. Sheets turn about the middle of the printable area:
+// the margins are uneven, so content would end up out of reach otherwise. Full-size pages turn
+// about the middle of the paper to stay in place and complete; only their border is moved in.
+// Posters are single-sided and cannot be turned.
+Sheet turned(const Sheet& sheet, const Paper& paper);
 
 // Splits `sides` printed sides over physical sheets [first, last] (1-based,
 // last = 0 means the end), so a jammed job can be resumed.

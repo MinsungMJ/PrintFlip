@@ -61,6 +61,7 @@ std::vector<Sheet> layoutSingle(const std::vector<Size>& pages, const Paper& pap
                           : centred(page, area, fitScale(box, area.width(), area.height()), rotate);
     Sheet sheet;
     sheet.pages.push_back({static_cast<int>(i), m, full});
+    sheet.full_size = fits;
     if (border) addBorder(sheet, apply(m, {0, 0, page.w, page.h}), area);
     sheets.push_back(std::move(sheet));
   }
@@ -193,9 +194,27 @@ std::vector<Sheet> layoutPoster(const std::vector<Size>& pages, const Paper& pap
   return sheets;
 }
 
-Matrix halfTurn(const Paper& paper) {
+Sheet turned(const Sheet& sheet, const Paper& paper) {
+  if (!sheet.labels.empty()) throw std::invalid_argument("posters cannot be turned");
   const Rect area = paper.printable();
-  return {-1, 0, 0, -1, area.x0 + area.x1, area.y0 + area.y1};
+  const Matrix turn = sheet.full_size
+                          ? Matrix{-1, 0, 0, -1, paper.size.w, paper.size.h}
+                          : Matrix{-1, 0, 0, -1, area.x0 + area.x1, area.y0 + area.y1};
+  Sheet result = sheet;
+  for (Placement& p : result.pages) {
+    p.matrix = p.matrix.then(turn);
+    p.clip = apply(turn, p.clip);
+  }
+  for (Line& l : result.lines) {
+    const auto x = [&](double v) {
+      return std::clamp(turn.e - v, area.x0 + kBorderInset, area.x1 - kBorderInset);
+    };
+    const auto y = [&](double v) {
+      return std::clamp(turn.f - v, area.y0 + kBorderInset, area.y1 - kBorderInset);
+    };
+    l = {x(l.x0), y(l.y0), x(l.x1), y(l.y1)};
+  }
+  return result;
 }
 
 DuplexPlan planDuplex(int sides, Binding binding, const ManualDuplexProfile& profile, int first,

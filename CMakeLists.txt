@@ -27,7 +27,7 @@ add_test(NAME geometry COMMAND layout_test)
 
 # Renders real PDFs; needs Ghostscript, poppler-utils and Python with Pillow.
 find_package(Python3 COMPONENTS Interpreter)
-foreach(case nup single rotated poster poster_size duplex duplex_margins saving printing annotations errors)
+foreach(case nup single rotated poster poster_size duplex duplex_margins duplex_edges saving printing annotations errors)
   add_test(NAME cli_${case}
     COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/cli_test.py $<TARGET_FILE:vprint> ${case})
 endforeach()

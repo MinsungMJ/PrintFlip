@@ -170,7 +170,6 @@ def duplex_margins():
         for n in 1, 2, 4, 6, 8, 9, 16:
             for edge in "long", "short":
                 run("--duplex", edge, "--nup", str(n), "--border", "--paper", paper, "-o", "d.pdf", "in.pdf")
-                boxes = []
                 for side in "front", "back":
                     out = subprocess.run(["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dLastPage=1",
                                           "-sDEVICE=bbox", f"d-{side}.pdf"], capture_output=True, text=True, timeout=30)
@@ -178,6 +177,19 @@ def duplex_margins():
                     left, top, right, bottom = PRINTABLE
                     assert x0 >= left - .1 and y0 >= bottom - .1 and x1 <= width - right + .1 \
                         and y1 <= height - top + .1, (paper, n, edge, side, x0, y0, x1, y1)
+
+
+def duplex_edges():
+    """A full-size page keeps its place on the paper, up to the very edge, also on turned backs."""
+    make_pdf("in.pdf", 2, size=(595.276, 841.89), body="200 1 100 4 rectfill 200 836 50 4 rectfill")
+    for extra in [], ["--border"]:
+        run("--duplex", "long", *extra, "-o", "l.pdf", "in.pdf")
+        run("--duplex", "short", *extra, "-o", "s.pdf", "in.pdf")
+        want, got = render("l-back.pdf", 144)[0], render("s-back.pdf", 144)[0].rotate(180)
+        # The border is not compared: it follows the printable area, which is uneven.
+        for box in (390, 0, 610, 16), (390, 1666, 610, 1684), (60, 100, 1130, 1580):
+            diff = ImageChops.difference(want.crop(box), got.crop(box))
+            assert want.crop(box).getextrema()[0] < 50 and sum(diff.histogram()[128:]) < 0.01 * diff.width * diff.height, box
 
 
 def saving():

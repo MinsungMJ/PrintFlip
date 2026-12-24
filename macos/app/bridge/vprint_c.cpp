@@ -88,9 +88,12 @@ VPLabel vp_label(const VPLayout* l, int s, int i) {
   return {label.x, label.y, label.vertical, label.text.c_str()};
 }
 
-VPSize vp_half_turn(VPSize paper) {
-  const vprint::Matrix m = vprint::halfTurn(paperOf(paper));
-  return {m.e, m.f};
+VPLayout* vp_turned(const VPLayout* layout, VPSize paper) {
+  return guarded(nullptr, 0, [&](const std::vector<vprint::Size>&) {
+    std::vector<vprint::Sheet> sheets;
+    for (const vprint::Sheet& s : layout->sheets) sheets.push_back(vprint::turned(s, paperOf(paper)));
+    return sheets;
+  });
 }
 
 int vp_duplex(int sides, bool short_edge, int first, int last, int* fronts, int* backs,

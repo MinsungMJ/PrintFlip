@@ -90,8 +90,8 @@ func selfTest() -> Bool {
     settings.duplex = .shortEdge
     let turned = try output(settings, backs: true)
     check(turned.color(0, 485, 712) == "red", "short-edge back is turned")
-    // Page 1's red area starts 120.9 pt from the edge; the turn is 6 pt off the middle of the paper.
-    check(turned.color(0, 485, 724) == "red" && turned.color(0, 485, 730) == "white", "short-edge back is in reach")
+    // Page 1's red area starts 120.9 pt from the edge, and a full-size page keeps its place.
+    check(turned.color(0, 485, 718) == "red" && turned.color(0, 485, 724) == "white", "short-edge back keeps its place")
 
     // Saving over a file: it survives a failed write, and keeps its permissions.
     let saved = folder.appendingPathComponent("saved.pdf")

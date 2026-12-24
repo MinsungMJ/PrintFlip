@@ -80,6 +80,7 @@ struct Plan {
   var fronts: [Int] = []
   var backs: [Int] = []
   var rotateBacks = false
+  var turnedSides: [Sheet] = []  // the same as sides, for backs that must be rotated
   var singleSided = false  // the printer must not print on both sides by itself
 
   var sheetCount: Int { max(fronts.count, backs.count) }
@@ -130,7 +131,6 @@ func parsePages(_ text: String, count: Int) throws -> [Int] {
 
 private func readLayout(_ layout: OpaquePointer?) throws -> [Sheet] {
   guard let layout else { throw AppError("The layout could not be calculated.") }
-  defer { vp_free(layout) }
   if vp_error(layout) != nil {
     throw AppError("The pages do not fit with these settings. Try fewer sheets or a smaller overlap.")
   }
@@ -159,17 +159,18 @@ func makePlan(pageSizes: [VPSize], settings: Settings) throws -> Plan {
   let count = Int32(sizes.count)
   let paper = settings.paper.size
 
+  let layout: OpaquePointer?
   switch settings.kind {
   case .single:
-    plan.sides = try readLayout(vp_nup(sizes, count, paper, 1, false, settings.border))
+    layout = vp_nup(sizes, count, paper, 1, false, settings.border)
   case .nup:
-    plan.sides = try readLayout(
-      vp_nup(sizes, count, paper, Int32(settings.perSheet), settings.columnsFirst, settings.border))
+    layout = vp_nup(sizes, count, paper, Int32(settings.perSheet), settings.columnsFirst, settings.border)
   case .poster:
-    plan.sides = try readLayout(
-      vp_poster(sizes, count, paper, Int32(settings.posterColumns), Int32(settings.posterRows),
-        settings.posterSize.size, Double(settings.overlapMM) * 72 / 25.4))
+    layout = vp_poster(sizes, count, paper, Int32(settings.posterColumns), Int32(settings.posterRows),
+      settings.posterSize.size, Double(settings.overlapMM) * 72 / 25.4)
   }
+  defer { vp_free(layout) }
+  plan.sides = try readLayout(layout)
 
   guard settings.usesDuplex else {
     plan.fronts = Array(plan.sides.indices)
@@ -185,6 +186,11 @@ func makePlan(pageSizes: [VPSize], settings: Settings) throws -> Plan {
   let n = vp_duplex(Int32(plan.sides.count), settings.duplex == .shortEdge,
     Int32(range.lowerBound), Int32(range.upperBound), &fronts, &backs, &plan.rotateBacks)
   guard n > 0 else { throw AppError("The range of sheets is not valid.") }
+  if plan.rotateBacks {
+    let turned = vp_turned(layout, paper)
+    defer { vp_free(turned) }
+    plan.turnedSides = try readLayout(turned)
+  }
   if settings.sides != .backsOnly { plan.fronts = fronts.prefix(Int(n)).map(Int.init) }
   if settings.sides != .frontsOnly { plan.backs = backs.prefix(Int(n)).map(Int.init) }
   // A single odd side needs no second pass.

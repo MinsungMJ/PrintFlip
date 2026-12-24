@@ -92,14 +92,7 @@ final class PDFSource: @unchecked Sendable {
     for index in order {
       context.beginPDFPage(nil)
       if index >= 0 {
-        context.saveGState()
-        if rotate {
-          let turn = vp_half_turn(size)
-          context.translateBy(x: turn.w, y: turn.h)
-          context.rotate(by: .pi)
-        }
-        draw(plan.sides[index], of: plan, in: context)
-        context.restoreGState()
+        draw(rotate ? plan.turnedSides[index] : plan.sides[index], of: plan, in: context)
       }
       context.endPDFPage()
     }

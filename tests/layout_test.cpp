@@ -122,14 +122,27 @@ int main() {
     CHECK((planDuplex(1, Binding::LongEdge, {}).backs == std::vector<int>{-1}));
   }
 
-  // Turned about the printable area, a full sheet stays inside it; A4 and Letter.
+  // Backs turned by 180 degrees; A4 and Letter.
   for (Size size : {Size{595.276, 841.890}, Size{612, 792}}) {
     Paper p;
     p.size = size;
     const Rect r = p.printable();
-    const Matrix t = halfTurn(p);
-    CHECK(near(t.a * r.x0 + t.e, r.x1) && near(t.a * r.x1 + t.e, r.x0));
-    CHECK(near(t.d * r.y0 + t.f, r.y1) && near(t.d * r.y1 + t.f, r.y0));
+    NupOptions o;
+    o.border = true;
+    for (int n : {1, 2, 4}) {
+      o.per_sheet = n;
+      const Sheet t = turned(layoutNup(std::vector<Size>(4, size), p, o)[0], p);
+      for (const Line& l : t.lines)
+        CHECK(std::fmin(l.x0, l.x1) > r.x0 && std::fmax(l.x0, l.x1) < r.x1 &&
+              std::fmin(l.y0, l.y1) > r.y0 && std::fmax(l.y0, l.y1) < r.y1);
+      for (const Placement& q : t.pages) CHECK(inside(boxOf(q, size), n == 1 ? Rect{0, 0, size.w, size.h} : r));
+    }
+    // A page that had to be shrunk was fitted to the printable area, and stays there.
+    const Size large{1200, 1700};
+    CHECK(inside(boxOf(turned(layoutNup({large}, p, {})[0], p).pages[0], large), r));
+    PosterOptions poster;
+    poster.cols = poster.rows = 2;
+    CHECK(throws([&] { turned(layoutPoster({size}, p, poster)[0], p); }));
   }
 
   CHECK(throws([&] { layoutNup({a4}, paper, {3, false, false, 6}); }));
