@@ -1,4 +1,6 @@
-# vPrinterServer 개발 계획
+# PrintFlip 개발 계획과 기록
+
+개인 프로젝트를 진행하며 남긴 기록이다. 설치와 사용법은 [README](../README_KR.md)에 있다.
 
 작성일 2026-12-23 · 첫 목표 장치: Canon PIXMA G1910 (USB 전용)
 
@@ -21,7 +23,7 @@ Windows만 지원하는 프린터를 macOS/Linux에서 바로 쓸 수 있게 한
 | 사실 | 확인 방법 |
 |---|---|
 | Gutenprint 5.3.5에 `Canon PIXMA G1910`이 이미 등록되어 있다. 상태는 EXPERIMENTAL이고 G1000과 같은 모델 정의를 쓴다. | 소스 `src/xml/printers/canon.xml`, `NEWS` |
-| Gutenprint로 G1910용 A4 600dpi 데이터를 만들 수 있다. 결과는 G1000용과 바이트 단위로 같다. | 이 PC에서 빌드해 실행 |
+| Gutenprint로 G1910용 A4 600dpi 데이터를 만들 수 있다. 결과는 G1000용과 바이트 단위로 같다. | Linux에서 빌드해 실행 |
 | 작업 시작 명령(`StartJob`)은 `JobMode=Job`일 때만 나온다. 라이브러리를 직접 호출할 때 빠뜨리면 안 된다. | 소스와 실행 결과 |
 | Gutenprint 프로젝트는 macOS 지원을 공식 중단했다. 바이너리를 직접 빌드해야 한다. | 공식 사이트, `NEWS` |
 | Canon은 형제 기종 G1000용 macOS 드라이버(16.91, macOS 11~26, arm64 포함)를 배포한다. 패키지 안에 G1010/G1910 이름은 없다. | 패키지를 풀어 확인 |
@@ -44,7 +46,7 @@ Windows만 지원하는 프린터를 macOS/Linux에서 바로 쓸 수 있게 한
 - [canon-universal-driver](https://github.com/danielmagne/canon-universal-driver) (GPL-3.0+): Canon IVEC 프로토콜 문서와 Linux 드라이버. 저자는 G3010에서 수동 양면을 확인했다고 밝힌다. 다만 지원 모델 표에 G1010/G1910은 없다.
 - [gutenprint-printer-app](https://github.com/OpenPrinting/gutenprint-printer-app) (Apache-2.0): Gutenprint와 PAPPL 결합 사례(Linux Snap).
 
-세 프로젝트 모두 이 PC에서 실행하거나 실물로 검증하지는 않았다.
+세 프로젝트 모두 직접 실행하거나 실물로 검증하지는 않았다.
 
 ## 3. 핵심 결정
 
@@ -110,7 +112,7 @@ G1910에는 자동 양면 장치가 없으므로 두 번에 나눠 찍는다.
 | 경로 | 제공 기능 |
 |---|---|
 | 일반 인쇄창(⌘P) | 기본 출력, macOS 내장 N-up |
-| 인쇄창의 PDF 메뉴 → vPrint | 어느 앱에서든 문서를 vPrint로 보내 양면, 포스터, N-up 적용 |
+| 인쇄창의 PDF 메뉴 → Open in PrintFlip | 어느 앱에서든 문서를 PrintFlip으로 보내 양면, 포스터, N-up 적용 |
 | `vprint` CLI | 전체 기능과 자동화 |
 
 ## 5. 단계별 계획
@@ -119,7 +121,7 @@ G1910에는 자동 양면 장치가 없으므로 두 번에 나눠 찍는다.
 
 ### 0단계: 실물 확인 (최우선)
 
-가장 큰 가정을 코드 작성 전에 검증한다. 빌드된 엔진이 있는 이 Linux PC에 G1910을 연결하는 것이 가장 빠르다.
+가장 큰 가정을 코드 작성 전에 검증한다. 빌드된 엔진이 있는 Linux PC에 G1910을 연결하는 것이 가장 빠르다.
 
 - 장치 ID 기록: `lpinfo -l -v`
 - G1910용 테스트 페이지를 USB로 전송
@@ -210,6 +212,13 @@ G1910에는 자동 양면 장치가 없으므로 두 번에 나눠 찍는다.
 
 **완료 기준:** 앱 화면에 한국어가 없고, 새 이름과 아이콘으로 설치되며, 예전 앱과 메뉴 항목이 남지 않음
 
+### 7단계: 공개 준비
+
+- [x] 라이선스 표시: 프로젝트는 GPL-3.0-or-later, Gutenprint에서 나온 부분은 GPL-2.0-or-later
+- [x] 설명서에 비공식 프로젝트 안내, 지원 범위, 문의 방법 추가
+- [ ] GitHub에서 내려받은 ZIP으로 설명서대로 설치하고 1장 인쇄
+- [ ] 공개 전 마지막 점검 후 공개
+
 ## 6. 위험과 대응
 
 | 위험 | 대응 |
@@ -217,7 +226,7 @@ G1910에는 자동 양면 장치가 없으므로 두 번에 나눠 찍는다.
 | G1910이 G1000 데이터를 거부 | 0단계에서 먼저 확인하고 대체 엔진으로 전환 |
 | macOS가 PPD 드라이버를 제거 | 대안 없음(서버 개발 취소). macOS를 올리기 전에 지원 여부를 확인 |
 | 여러 장을 이어서 찍을 때 매우 느려짐 | **해결(0.2.1).** 잉크 양과 작업 명령을 Canon 드라이버와 맞춤. 원인과 조사 기록은 [slow-printing.md](slow-printing.md) |
-| 서명되지 않은 앱을 macOS가 차단 | 개인 사용은 수동 허용. 외부 배포 시 Apple Developer 가입 필요 |
+| 서명되지 않은 앱을 macOS가 차단 | 사용자의 Mac에서 직접 빌드해 설치. 완성된 앱을 배포하려면 Apple Developer 가입 필요 |
 
 ## 7. 저장소 구조
 
@@ -225,11 +234,6 @@ G1910에는 자동 양면 장치가 없으므로 두 번에 나눠 찍는다.
 layout/     N-up, 포스터, 양면 코어
 cli/        vprint
 macos/      Gutenprint 버전 고정, 빌드·설치 스크립트, PPD, SwiftUI 앱
-profiles/   프린터별 설정(G1910부터)
 tests/      레이아웃과 출력 데이터 회귀 테스트
-docs/
+docs/       개발자 문서와 기록
 ```
-
-## 8. 필요한 정보
-
-- 개인용인지 외부 배포용인지. 설계는 같고 서명과 문서 범위만 달라진다.
