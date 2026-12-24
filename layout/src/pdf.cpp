@@ -1,7 +1,14 @@
 #include "vprint/pdf.hpp"
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -45,6 +52,63 @@ std::string sheetContent(const Sheet& sheet, const std::vector<Matrix>& to_origi
   }
   return s;
 }
+
+// Writes next to the final file and replaces it only once everything is on disk.
+class SafeFile {
+ public:
+  explicit SafeFile(const std::string& path) : path_(path) {
+    // Replace the file a link points to, not the link.
+    std::error_code none;
+    const std::filesystem::path target = std::filesystem::canonical(path, none);
+    if (!none) path_ = target.string();
+
+    std::string temp = path_ + ".XXXXXX";
+    const int fd = mkstemp(temp.data());  // only the owner can read it
+    if (fd < 0) fail();
+    temp_ = temp;
+    file_ = fdopen(fd, "wb");
+    if (!file_) {
+      close(fd);
+      unlink(temp_.c_str());
+      fail();
+    }
+  }
+  SafeFile(const SafeFile&) = delete;
+  SafeFile& operator=(const SafeFile&) = delete;
+  ~SafeFile() {
+    if (file_) std::fclose(file_);
+    if (!temp_.empty()) unlink(temp_.c_str());
+  }
+
+  FILE* stream() { return file_; }
+
+  void commit() {
+    // qpdf does not report failed writes, but the stream remembers them.
+    errno = 0;
+    if (std::ferror(file_) || std::fflush(file_) != 0) fail();
+    if (fchmod(fileno(file_), mode()) != 0 || fsync(fileno(file_)) != 0) fail();
+    FILE* file = file_;
+    file_ = nullptr;
+    if (std::fclose(file) != 0 || std::rename(temp_.c_str(), path_.c_str()) != 0) fail();
+    temp_.clear();
+  }
+
+ private:
+  // That of the file being replaced, or the usual one for new files.
+  mode_t mode() const {
+    struct stat old;
+    if (stat(path_.c_str(), &old) == 0) return old.st_mode & 0777;
+    const mode_t mask = umask(0);
+    umask(mask);
+    return 0666 & ~mask;
+  }
+  [[noreturn]] void fail() const {
+    throw std::runtime_error("cannot write " + path_ + (errno ? std::string(": ") + std::strerror(errno) : ""));
+  }
+
+  std::string path_, temp_;
+  FILE* file_ = nullptr;
+};
 
 }  // namespace
 
@@ -138,20 +202,11 @@ void PdfSource::write(const std::string& path, const std::vector<Sheet>& sheets,
     doc.addPage(QPDFPageObjectHelper(out.makeIndirectObject(page)), false);
   }
 
-  // Never leave a half-written file under the final name.
-  const std::string partial = path + ".partial";
-  try {
-    QPDFWriter writer(out, partial.c_str());
-    writer.setObjectStreamMode(qpdf_o_generate);
-    writer.write();
-  } catch (...) {
-    std::remove(partial.c_str());
-    throw;
-  }
-  if (std::rename(partial.c_str(), path.c_str()) != 0) {
-    std::remove(partial.c_str());
-    throw std::runtime_error("cannot write " + path);
-  }
+  SafeFile file(path);
+  QPDFWriter writer(out, path.c_str(), file.stream(), false);
+  writer.setObjectStreamMode(qpdf_o_generate);
+  writer.write();
+  file.commit();
 }
 
 }  // namespace vprint

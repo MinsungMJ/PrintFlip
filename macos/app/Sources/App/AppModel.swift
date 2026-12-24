@@ -101,7 +101,7 @@ final class AppModel: ObservableObject {
     if plan.duplex { panel.message = "Fronts and backs are saved as separate files ending in -front.pdf and -back.pdf." }
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do {
-      guard plan.duplex else { return try source.write(plan, order: plan.fronts, rotate: false, to: url) }
+      guard plan.duplex else { return try source.save(plan, order: plan.fronts, rotate: false, to: url) }
       let base = url.deletingPathExtension()
       let folder = base.deletingLastPathComponent(), name = base.lastPathComponent
       let front = folder.appendingPathComponent(name + "-front.pdf")
@@ -112,8 +112,8 @@ final class AppModel: ObservableObject {
         let names = existing.map(\.lastPathComponent).joined(separator: ", ")
         guard confirm("Replace the existing files?", names, button: "Replace") else { return }
       }
-      if !plan.fronts.isEmpty { try source.write(plan, order: plan.fronts, rotate: false, to: front) }
-      if !plan.backs.isEmpty { try source.write(plan, order: plan.backs, rotate: plan.rotateBacks, to: back) }
+      if !plan.fronts.isEmpty { try source.save(plan, order: plan.fronts, rotate: false, to: front) }
+      if !plan.backs.isEmpty { try source.save(plan, order: plan.backs, rotate: plan.rotateBacks, to: back) }
     } catch {
       showError(message(of: error))
     }

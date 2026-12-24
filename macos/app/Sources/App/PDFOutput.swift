@@ -67,6 +67,21 @@ final class PDFSource: @unchecked Sendable {
     context.restoreGState()
   }
 
+  // Like write, but replaces an existing file only once the new one is complete.
+  func save(_ plan: Plan, order: [Int], rotate: Bool, to file: URL) throws {
+    let files = FileManager.default
+    // On the same volume as the file, so a full disk is noticed here.
+    let folder = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file.deletingLastPathComponent(), create: true)
+    defer { try? files.removeItem(at: folder) }
+    let new = folder.appendingPathComponent(file.lastPathComponent)
+    try write(plan, order: order, rotate: rotate, to: new)
+    if files.fileExists(atPath: file.path) {
+      _ = try files.replaceItemAt(file, withItemAt: new)  // keeps the old file's permissions
+    } else {
+      try files.moveItem(at: new, to: file)
+    }
+  }
+
   // Writes plan.sides[order[i]] as page i; -1 writes a blank page.
   func write(_ plan: Plan, order: [Int], rotate: Bool, to file: URL) throws {
     let size = plan.paper.size

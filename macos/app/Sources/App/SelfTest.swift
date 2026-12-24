@@ -92,6 +92,27 @@ func selfTest() -> Bool {
     check(turned.color(0, 485, 712) == "red", "short-edge back is turned")
     // Page 1's red area starts 120.9 pt from the edge; the turn is 6 pt off the middle of the paper.
     check(turned.color(0, 485, 724) == "red" && turned.color(0, 485, 730) == "white", "short-edge back is in reach")
+
+    // Saving over a file: it survives a failed write, and keeps its permissions.
+    let saved = folder.appendingPathComponent("saved.pdf")
+    try Data("old".utf8).write(to: saved)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: saved.path)
+    let plan = try makePlan(pageSizes: source.pageSizes, settings: Settings())
+    var limit = rlimit()
+    getrlimit(RLIMIT_FSIZE, &limit)
+    let normal = limit
+    limit.rlim_cur = 512
+    signal(SIGXFSZ, SIG_IGN)
+    setrlimit(RLIMIT_FSIZE, &limit)
+    let failed = (try? source.save(plan, order: plan.fronts, rotate: false, to: saved)) == nil
+    limit = normal
+    setrlimit(RLIMIT_FSIZE, &limit)
+    check(failed, "a failed write is reported")
+    check((try? Data(contentsOf: saved)) == Data("old".utf8), "a failed write keeps the old file")
+    try source.save(plan, order: plan.fronts, rotate: false, to: saved)
+    check(PDFDocument(url: saved)?.pageCount == 2, "the file is replaced")
+    let mode = try FileManager.default.attributesOfItem(atPath: saved.path)[.posixPermissions] as? Int
+    check(mode == 0o600, "permissions are kept, got \(String(mode ?? 0, radix: 8))")
   } catch {
     check(false, (error as? AppError)?.message ?? "\(error)")
   }

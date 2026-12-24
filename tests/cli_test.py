@@ -4,6 +4,9 @@ usage: cli_test.py <vprint> <case>
 """
 import os
 import re
+import resource
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -176,6 +179,39 @@ def duplex_margins():
                         and y1 <= height - top + .1, (paper, n, edge, side, x0, y0, x1, y1)
 
 
+def saving():
+    """A failed write must be reported and leave the old file alone."""
+    make_pdf("in.pdf", 40, body="".join(f"{i % 500} {i * 7 % 800} moveto ({i * 2654435761 % 2**32:x}) show "
+                                       for i in range(300)).join(["/Helvetica findfont 9 scalefont setfont ", ""]))
+    old = open("in.pdf", "rb").read()
+    run("-o", "full.pdf", "in.pdf")
+    full = os.path.getsize("full.pdf")
+
+    def limited(limit):
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+
+    names = set(os.listdir("."))
+    for limit in 0, 512, 4096, 64000, full - 1:
+        assert limit < full
+        p = subprocess.run([VPRINT, "-o", "in.pdf", "in.pdf"], capture_output=True, text=True, timeout=30,
+                           restore_signals=False, preexec_fn=lambda: limited(limit))
+        assert p.returncode == 1 and "cannot write" in p.stderr, (limit, p.returncode, p.stderr)
+        assert open("in.pdf", "rb").read() == old and set(os.listdir(".")) == names, limit
+
+    # Permissions, links and files that happen to have a similar name are kept.
+    os.umask(0o022)
+    open("in.pdf.partial", "w").write("mine")
+    os.chmod("in.pdf", 0o600)
+    os.symlink("in.pdf", "link.pdf")
+    run("-o", "link.pdf", "in.pdf")
+    assert os.path.islink("link.pdf") and len(texts("in.pdf")) == 40
+    assert stat.S_IMODE(os.stat("in.pdf").st_mode) == 0o600
+    assert open("in.pdf.partial").read() == "mine"
+    run("-o", "new.pdf", "in.pdf")
+    assert stat.S_IMODE(os.stat("new.pdf").st_mode) == 0o644
+
+
 def annotations():
     """Stamps and filled form fields live outside the page content."""
     make_pdf("in.pdf", 1)
@@ -205,7 +241,7 @@ def errors():
         assert p.returncode == code and p.stderr.startswith("vprint: "), (args, p.returncode, p.stderr)
     open("junk.pdf", "w").write("not a pdf")
     assert run("-o", "x.pdf", "junk.pdf", ok=False).returncode == 1
-    assert not os.path.exists("x.pdf") and not os.path.exists("x.pdf.partial")
+    assert sorted(os.listdir(".")) == ["in.pdf", "junk.pdf"], os.listdir(".")
 
 
 with tempfile.TemporaryDirectory() as work:
