@@ -192,6 +192,42 @@ def duplex_edges():
             assert want.crop(box).getextrema()[0] < 50 and sum(diff.histogram()[128:]) < 0.01 * diff.width * diff.height, box
 
 
+def saving_pairs():
+    """Fronts and backs belong together: both files are replaced, or none."""
+    make_pdf("one.pdf", 1)
+    make_pdf("noise.pdf", 1, body="/Helvetica findfont 6 scalefont setfont " + "".join(
+        f"{i % 500} {i * 7 % 800} moveto ({i * 2654435761 % 2**32:x}) show " for i in range(4000)))
+    subprocess.run(["pdfunite", "one.pdf", "noise.pdf", "in.pdf"], check=True, timeout=30)
+
+    def reset():
+        for side in "front", "back":
+            open(f"p-{side}.pdf", "w").write("old")
+
+    def limited():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (12000, 12000))
+
+    run("--duplex", "long", "-o", "full.pdf", "in.pdf")
+    assert os.path.getsize("full-front.pdf") < 12000 < os.path.getsize("full-back.pdf")
+    reset()
+    p = subprocess.run([VPRINT, "--duplex", "long", "-o", "p.pdf", "in.pdf"], capture_output=True, text=True,
+                       timeout=30, restore_signals=False, preexec_fn=limited)
+    assert p.returncode == 1 and open("p-front.pdf").read() == open("p-back.pdf").read() == "old", p.stderr
+    os.remove("p-back.pdf")
+    os.mkdir("p-back.pdf")
+    assert run("--duplex", "long", "-o", "p.pdf", "in.pdf", ok=False).returncode == 1
+    assert open("p-front.pdf").read() == "old"
+    os.rmdir("p-back.pdf")
+    os.symlink("p-front.pdf", "p-back.pdf")
+    p = run("--duplex", "long", "-o", "p.pdf", "in.pdf", ok=False)
+    assert p.returncode == 1 and "same file" in p.stderr and open("p-front.pdf").read() == "old", p.stderr
+    os.remove("p-back.pdf")
+    reset()
+    run("--duplex", "long", "-o", "p.pdf", "in.pdf")
+    assert texts("p-front.pdf") == [["N1"]] and len(texts("p-back.pdf")) == 1
+    assert not [f for f in os.listdir(".") if f.startswith("p-") and not f.endswith(".pdf")], os.listdir(".")
+
+
 def saving():
     """A failed write must be reported and leave the old file alone."""
     make_pdf("in.pdf", 40, body="".join(f"{i % 500} {i * 7 % 800} moveto ({i * 2654435761 % 2**32:x}) show "

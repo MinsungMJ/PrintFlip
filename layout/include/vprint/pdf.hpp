@@ -18,9 +18,14 @@ class PdfSource {
   // Sizes as displayed, after /Rotate and the crop box.
   const std::vector<Size>& pageSizes() const;
 
-  // Writes sheets[order[i]] as page i; -1 writes a blank page.
-  void write(const std::string& path, const std::vector<Sheet>& sheets,
-             const std::vector<int>& order, const Paper& paper, bool rotate180 = false) const;
+  struct Output {
+    std::string path;
+    std::vector<int> order;  // page i shows sheets[order[i]]; -1 is a blank page
+    bool turn = false;       // by 180 degrees, see turned()
+  };
+  // Existing files are replaced only once all outputs are complete.
+  void write(const std::vector<Output>& outputs, const std::vector<Sheet>& sheets,
+             const Paper& paper) const;
 
  private:
   struct Impl;

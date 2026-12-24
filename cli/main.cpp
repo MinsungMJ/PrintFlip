@@ -256,7 +256,7 @@ int run(int argc, char** argv) {
     std::vector<int> order(sheets.size());
     std::iota(order.begin(), order.end(), 0);
     const std::string path = output.empty() ? temp.file("job.pdf") : output;
-    source.write(path, sheets, order, paper);
+    source.write({{path, order}}, sheets, paper);
     std::cout << "용지 " << order.size() << "장\n";
     if (!printer.empty()) sendToPrinter(printer, path, title, options);
     return 0;
@@ -266,8 +266,10 @@ int run(int argc, char** argv) {
                                      sheet_range.first, sheet_range.second);
   const std::string front = output.empty() ? temp.file("front.pdf") : withSuffix(output, "-front");
   const std::string back = output.empty() ? temp.file("back.pdf") : withSuffix(output, "-back");
-  if (pass != "back") source.write(front, sheets, plan.fronts, paper);
-  if (pass != "front") source.write(back, sheets, plan.backs, paper, plan.rotate_backs);
+  std::vector<PdfSource::Output> outputs;
+  if (pass != "back") outputs.push_back({front, plan.fronts});
+  if (pass != "front") outputs.push_back({back, plan.backs, plan.rotate_backs});
+  source.write(outputs, sheets, paper);
   std::cout << "용지 " << plan.fronts.size() << "장\n";
   if (printer.empty()) return 0;
 

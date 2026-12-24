@@ -104,12 +104,21 @@ func selfTest() -> Bool {
     limit.rlim_cur = 512
     signal(SIGXFSZ, SIG_IGN)
     setrlimit(RLIMIT_FSIZE, &limit)
-    let failed = (try? source.save(plan, order: plan.fronts, rotate: false, to: saved)) == nil
+    let failed = (try? source.save(plan, [(plan.fronts, false, saved)])) == nil
     limit = normal
     setrlimit(RLIMIT_FSIZE, &limit)
     check(failed, "a failed write is reported")
     check((try? Data(contentsOf: saved)) == Data("old".utf8), "a failed write keeps the old file")
-    try source.save(plan, order: plan.fronts, rotate: false, to: saved)
+    // The second of the two can't be saved, so the first may not change either.
+    let blocked = folder.appendingPathComponent("blocked.pdf")
+    try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: false)
+    check((try? source.save(plan, [(plan.fronts, false, saved), (plan.fronts, false, blocked)])) == nil, "a failed pair is reported")
+    let link = folder.appendingPathComponent("link.pdf")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: saved)
+    check((try? source.save(plan, [(plan.fronts, false, saved), (plan.fronts, false, link)])) == nil, "one file for both sides is refused")
+    check((try? Data(contentsOf: saved)) == Data("old".utf8), "a failed pair keeps the old files")
+    try source.save(plan, [(plan.fronts, false, link)])
+    check((try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) != nil, "links are kept")
     check(PDFDocument(url: saved)?.pageCount == 2, "the file is replaced")
     let mode = try FileManager.default.attributesOfItem(atPath: saved.path)[.posixPermissions] as? Int
     check(mode == 0o600, "permissions are kept, got \(String(mode ?? 0, radix: 8))")

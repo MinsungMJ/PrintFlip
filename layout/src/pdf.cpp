@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <list>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -53,7 +54,7 @@ std::string sheetContent(const Sheet& sheet, const std::vector<Matrix>& to_origi
   return s;
 }
 
-// Writes next to the final file and replaces it only once everything is on disk.
+// Is written next to the final file, and replaces it only when told to.
 class SafeFile {
  public:
   explicit SafeFile(const std::string& path) : path_(path) {
@@ -61,6 +62,10 @@ class SafeFile {
     std::error_code none;
     const std::filesystem::path target = std::filesystem::canonical(path, none);
     if (!none) path_ = target.string();
+    if (std::filesystem::is_directory(path_, none)) {
+      errno = EISDIR;
+      fail();
+    }
 
     std::string temp = path_ + ".XXXXXX";
     const int fd = mkstemp(temp.data());  // only the owner can read it
@@ -80,16 +85,22 @@ class SafeFile {
     if (!temp_.empty()) unlink(temp_.c_str());
   }
 
+  const std::string& path() const { return path_; }
   FILE* stream() { return file_; }
 
-  void commit() {
+  // Makes sure that everything is on disk.
+  void finish() {
     // qpdf does not report failed writes, but the stream remembers them.
     errno = 0;
     if (std::ferror(file_) || std::fflush(file_) != 0) fail();
     if (fchmod(fileno(file_), mode()) != 0 || fsync(fileno(file_)) != 0) fail();
     FILE* file = file_;
     file_ = nullptr;
-    if (std::fclose(file) != 0 || std::rename(temp_.c_str(), path_.c_str()) != 0) fail();
+    if (std::fclose(file) != 0) fail();
+  }
+
+  void replace() {
+    if (std::rename(temp_.c_str(), path_.c_str()) != 0) fail();
     temp_.clear();
   }
 
@@ -118,6 +129,9 @@ struct PdfSource::Impl {
   std::vector<QPDFObjectHandle> forms;
   std::vector<Size> sizes;
   std::vector<Matrix> to_origin;  // moves each form's visible box to (0,0)
+
+  void write(const Output& output, const std::vector<Sheet>& sheets, const Paper& paper,
+             FILE* stream) const;
 };
 
 PdfSource::PdfSource(const std::string& path, const std::vector<int>& pages)
@@ -170,8 +184,27 @@ PdfSource::~PdfSource() = default;
 
 const std::vector<Size>& PdfSource::pageSizes() const { return impl_->sizes; }
 
-void PdfSource::write(const std::string& path, const std::vector<Sheet>& sheets,
-                      const std::vector<int>& order, const Paper& paper, bool rotate180) const {
+void PdfSource::write(const std::vector<Output>& outputs, const std::vector<Sheet>& sheets,
+                      const Paper& paper) const {
+  std::list<SafeFile> files;
+  for (const Output& output : outputs) {
+    files.emplace_back(output.path);
+    // Links can make two names one file, and the second output would replace the first.
+    for (const SafeFile& other : files)
+      if (&other != &files.back() && other.path() == files.back().path())
+        throw std::runtime_error("two outputs are the same file: " + other.path());
+  }
+  auto file = files.begin();
+  for (const Output& output : outputs) {
+    impl_->write(output, sheets, paper, file->stream());
+    file->finish();
+    ++file;
+  }
+  for (SafeFile& f : files) f.replace();
+}
+
+void PdfSource::Impl::write(const Output& output, const std::vector<Sheet>& sheets,
+                            const Paper& paper, FILE* stream) const {
   QPDF out;
   out.emptyPDF();
   QPDFPageDocumentHelper doc(out);
@@ -179,17 +212,17 @@ void PdfSource::write(const std::string& path, const std::vector<Sheet>& sheets,
       "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"));
   std::map<int, QPDFObjectHandle> copied;  // each source page is stored once
 
-  for (int index : order) {
+  for (int index : output.order) {
     std::string content;
     QPDFObjectHandle xobjects = QPDFObjectHandle::newDictionary();
     if (index >= 0) {
       Sheet sheet = sheets.at(static_cast<size_t>(index));
-      if (rotate180) sheet = turned(sheet, paper);
-      content = sheetContent(sheet, impl_->to_origin);
+      if (output.turn) sheet = turned(sheet, paper);
+      content = sheetContent(sheet, to_origin);
       for (const Placement& p : sheet.pages) {
         auto it = copied.find(p.page);
         if (it == copied.end())
-          it = copied.emplace(p.page, out.copyForeignObject(impl_->forms.at(p.page))).first;
+          it = copied.emplace(p.page, out.copyForeignObject(forms.at(p.page))).first;
         xobjects.replaceKey("/P" + std::to_string(p.page), it->second);
       }
     }
@@ -202,11 +235,9 @@ void PdfSource::write(const std::string& path, const std::vector<Sheet>& sheets,
     doc.addPage(QPDFPageObjectHelper(out.makeIndirectObject(page)), false);
   }
 
-  SafeFile file(path);
-  QPDFWriter writer(out, path.c_str(), file.stream(), false);
+  QPDFWriter writer(out, output.path.c_str(), stream, false);
   writer.setObjectStreamMode(qpdf_o_generate);
   writer.write();
-  file.commit();
 }
 
 }  // namespace vprint
