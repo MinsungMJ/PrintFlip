@@ -122,6 +122,16 @@ int main() {
     CHECK((planDuplex(1, Binding::LongEdge, {}).backs == std::vector<int>{-1}));
   }
 
+  // Turned about the printable area, a full sheet stays inside it; A4 and Letter.
+  for (Size size : {Size{595.276, 841.890}, Size{612, 792}}) {
+    Paper p;
+    p.size = size;
+    const Rect r = p.printable();
+    const Matrix t = halfTurn(p);
+    CHECK(near(t.a * r.x0 + t.e, r.x1) && near(t.a * r.x1 + t.e, r.x0));
+    CHECK(near(t.d * r.y0 + t.f, r.y1) && near(t.d * r.y1 + t.f, r.y0));
+  }
+
   CHECK(throws([&] { layoutNup({a4}, paper, {3, false, false, 6}); }));
   CHECK(throws([&] { layoutNup({{0, 10}}, paper, {}); }));
   CHECK(throws([&] { layoutPoster({a4}, paper, {}); }));

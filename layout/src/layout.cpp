@@ -193,6 +193,11 @@ std::vector<Sheet> layoutPoster(const std::vector<Size>& pages, const Paper& pap
   return sheets;
 }
 
+Matrix halfTurn(const Paper& paper) {
+  const Rect area = paper.printable();
+  return {-1, 0, 0, -1, area.x0 + area.x1, area.y0 + area.y1};
+}
+
 DuplexPlan planDuplex(int sides, Binding binding, const ManualDuplexProfile& profile, int first,
                       int last) {
   const int total = (sides + 1) / 2;

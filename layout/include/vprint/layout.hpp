@@ -36,6 +36,10 @@ struct Paper {
   Rect printable() const { return {left, bottom, size.w - right, size.h - top}; }
 };
 
+// Turns a sheet by 180 degrees about the middle of its printable area. The margins are
+// uneven, so turning it about the middle of the paper would push content out of reach.
+Matrix halfTurn(const Paper& paper);
+
 struct Placement {
   int page = 0;    // 0-based source page
   Matrix matrix;   // maps the source page box (0,0)-(w,h) onto the sheet

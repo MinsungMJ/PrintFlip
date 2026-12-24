@@ -159,6 +159,23 @@ def duplex():
     assert texts("r-back.pdf") == [["N6"], []] and not os.path.exists("r-front.pdf")
 
 
+def duplex_margins():
+    """Backs turned for the short edge must stay inside the uneven printable area."""
+    make_pdf("in.pdf", 32)
+    for paper, width, height in ("a4", 595.276, 841.89), ("letter", 612, 792):
+        for n in 1, 2, 4, 6, 8, 9, 16:
+            for edge in "long", "short":
+                run("--duplex", edge, "--nup", str(n), "--border", "--paper", paper, "-o", "d.pdf", "in.pdf")
+                boxes = []
+                for side in "front", "back":
+                    out = subprocess.run(["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dLastPage=1",
+                                          "-sDEVICE=bbox", f"d-{side}.pdf"], capture_output=True, text=True, timeout=30)
+                    x0, y0, x1, y1 = map(float, re.search(r"%%HiRes\S+ (.*)", out.stderr)[1].split())
+                    left, top, right, bottom = PRINTABLE
+                    assert x0 >= left - .1 and y0 >= bottom - .1 and x1 <= width - right + .1 \
+                        and y1 <= height - top + .1, (paper, n, edge, side, x0, y0, x1, y1)
+
+
 def annotations():
     """Stamps and filled form fields live outside the page content."""
     make_pdf("in.pdf", 1)

@@ -88,6 +88,11 @@ VPLabel vp_label(const VPLayout* l, int s, int i) {
   return {label.x, label.y, label.vertical, label.text.c_str()};
 }
 
+VPSize vp_half_turn(VPSize paper) {
+  const vprint::Matrix m = vprint::halfTurn(paperOf(paper));
+  return {m.e, m.f};
+}
+
 int vp_duplex(int sides, bool short_edge, int first, int last, int* fronts, int* backs,
               bool* rotate_backs) {
   try {

@@ -29,6 +29,10 @@ VPRect vp_line(const VPLayout* layout, int sheet, int index);
 int vp_label_count(const VPLayout* layout, int sheet);
 VPLabel vp_label(const VPLayout* layout, int sheet, int index);  // text lives as long as layout
 
+// A sheet turned by 180 degrees: point (x, y) moves to (w - x, h - y) of the returned size.
+// This is not the paper size, because the printer's margins are uneven.
+VPSize vp_half_turn(VPSize paper);
+
 // Splits sides over sheets first...last (last = 0 means the end), with the G1910's reload
 // behaviour. fronts and backs need room for (sides + 1) / 2 entries. Returns the sheet count,
 // or -1 if the range is outside the document.

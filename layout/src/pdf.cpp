@@ -121,7 +121,7 @@ void PdfSource::write(const std::string& path, const std::vector<Sheet>& sheets,
     if (index >= 0) {
       const Sheet& sheet = sheets.at(static_cast<size_t>(index));
       content = sheetContent(sheet, impl_->to_origin);
-      if (rotate180) content = "q " + cm({-1, 0, 0, -1, paper.size.w, paper.size.h}) + content + "Q\n";
+      if (rotate180) content = "q " + cm(halfTurn(paper)) + content + "Q\n";
       for (const Placement& p : sheet.pages) {
         auto it = copied.find(p.page);
         if (it == copied.end())

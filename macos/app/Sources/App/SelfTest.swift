@@ -88,7 +88,10 @@ func selfTest() -> Bool {
     settings.duplex = .longEdge
     check(try output(settings, backs: true).color(0, 110, 130) == "red", "long-edge back is upright")
     settings.duplex = .shortEdge
-    check(try output(settings, backs: true).color(0, 485, 712) == "red", "short-edge back is turned")
+    let turned = try output(settings, backs: true)
+    check(turned.color(0, 485, 712) == "red", "short-edge back is turned")
+    // Page 1's red area starts 120.9 pt from the edge; the turn is 6 pt off the middle of the paper.
+    check(turned.color(0, 485, 724) == "red" && turned.color(0, 485, 730) == "white", "short-edge back is in reach")
   } catch {
     check(false, (error as? AppError)?.message ?? "\(error)")
   }

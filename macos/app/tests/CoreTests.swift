@@ -143,6 +143,10 @@ func job(_ plan: Plan, _ cups: FakeCUPS, _ log: Log) -> PrintJob {
     job(try plan(s), cups, log).start()
     equal(log.stages.last, .failed("The job could not be sent to the printer.\nlp: The printer does not exist."))
 
+    // Turned about the printable area: 10 + 585.276 and 15 + 832.89
+    let turn = vp_half_turn(Paper.a4.size)
+    check(abs(turn.w - 595.276) < 0.001 && abs(turn.h - 847.89) < 0.001, "half turn, got \(turn)")
+
     // Driver detection
     let ours = "ColorModel/Color: *RGB Gray\nResolution/Print Quality: *601x600dpi 300dpi 602x600dpi 600dpi\n"
     check(Spooler(run: { _, _ in CommandResult(status: 0, output: ours, error: "") }).hasDriverOptions("x"), "our PPD")
