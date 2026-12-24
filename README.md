@@ -35,7 +35,7 @@ Good to know:
 - **Photo paper** can be selected but has not been tested. Printing directly from PowerPoint works; other office apps have not been tested.
 - **Intel Macs** and macOS versions other than 27.3.1 have not been tested.
 - **Other Canon G series printers** are not supported by the driver. The G1010 reports the same USB name as the G1910, so the installer may add it too, but this has not been tested.
-- **Linux** has no G1910 printing yet. Only the `vprint` command, which rearranges PDF pages, works there. See the [developer notes](docs/DEVELOPMENT.md) (in Korean).
+- **Linux** has no G1910 printing yet. Only the `vprint` command, which rearranges PDF pages, works there. See the [developer notes](docs/DEVELOPMENT_EN.md).
 - **Windows** is not supported. Use Canon's own driver there.
 
 ## Install
@@ -136,7 +136,7 @@ Open an [issue](https://github.com/MinsungMJ/PrintFlip/issues) and include your 
 
 The driver is based on [Gutenprint](https://gimp-print.sourceforge.io/), which the installer downloads and adjusts for the G1910. Canon and PIXMA are trademarks of Canon Inc. and are used here only to say which printer is supported.
 
-Building and testing are described in the [developer notes](docs/DEVELOPMENT.md) (in Korean).
+Building and testing are described in the [developer notes](docs/DEVELOPMENT_EN.md).
 
 ## License
 
