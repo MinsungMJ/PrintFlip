@@ -99,9 +99,20 @@ struct Cancelled : std::runtime_error {
   Cancelled() : std::runtime_error("출력을 취소했습니다") {}
 };
 
+void catchSignals() {
+  // No SA_RESTART: a signal must also end the wait for the Enter key.
+  struct sigaction action = {};
+  action.sa_handler = [](int) { interrupted = 1; };
+  for (int s : {SIGINT, SIGTERM, SIGHUP}) sigaction(s, &action, nullptr);
+}
+
+void stopIfInterrupted() {
+  if (interrupted) throw Cancelled();
+}
+
 void sendToPrinter(const std::string& printer, const std::string& path, const std::string& title,
                    const std::vector<std::string>& options) {
-  if (interrupted) throw Cancelled();
+  stopIfInterrupted();
   std::vector<std::string> args = {"lp", "-d", printer, "-t", title};
   for (const std::string& o : options) args.insert(args.end(), {"-o", o});
   args.insert(args.end(), {"--", path});
@@ -135,10 +146,6 @@ class TempDir {
     rmdir(path_.c_str());
   }
   std::string file(const std::string& name) {
-    // No SA_RESTART: a signal must also end the wait for the Enter key.
-    struct sigaction action = {};
-    action.sa_handler = [](int) { interrupted = 1; };
-    for (int s : {SIGINT, SIGTERM, SIGHUP}) sigaction(s, &action, nullptr);
     files_.push_back(path_ + "/" + name);
     return files_.back();
   }
@@ -251,12 +258,13 @@ int run(int argc, char** argv) {
   // Only the name: other users of the printer can see job titles.
   const std::string title = input.substr(input.rfind('/') + 1);
 
+  catchSignals();
   TempDir temp;
   if (!duplex) {
     std::vector<int> order(sheets.size());
     std::iota(order.begin(), order.end(), 0);
     const std::string path = output.empty() ? temp.file("job.pdf") : output;
-    source.write({{path, order}}, sheets, paper);
+    source.write({{path, order}}, sheets, paper, stopIfInterrupted);
     std::cout << "용지 " << order.size() << "장\n";
     if (!printer.empty()) sendToPrinter(printer, path, title, options);
     return 0;
@@ -269,7 +277,7 @@ int run(int argc, char** argv) {
   std::vector<PdfSource::Output> outputs;
   if (pass != "back") outputs.push_back({front, plan.fronts});
   if (pass != "front") outputs.push_back({back, plan.backs, plan.rotate_backs});
-  source.write(outputs, sheets, paper);
+  source.write(outputs, sheets, paper, stopIfInterrupted);
   std::cout << "용지 " << plan.fronts.size() << "장\n";
   if (printer.empty()) return 0;
 

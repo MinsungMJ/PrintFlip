@@ -1,6 +1,7 @@
 // Reads source pages from a PDF and writes laid-out sheets as a new PDF.
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,9 +24,10 @@ class PdfSource {
     std::vector<int> order;  // page i shows sheets[order[i]]; -1 is a blank page
     bool turn = false;       // by 180 degrees, see turned()
   };
-  // Existing files are replaced only once all outputs are complete.
+  // Existing files are replaced only once all outputs are complete. `poll` is called now and
+  // then before that, and may throw to stop.
   void write(const std::vector<Output>& outputs, const std::vector<Sheet>& sheets,
-             const Paper& paper) const;
+             const Paper& paper, const std::function<void()>& poll = {}) const;
 
  private:
   struct Impl;

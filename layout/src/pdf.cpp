@@ -131,7 +131,7 @@ struct PdfSource::Impl {
   std::vector<Matrix> to_origin;  // moves each form's visible box to (0,0)
 
   void write(const Output& output, const std::vector<Sheet>& sheets, const Paper& paper,
-             FILE* stream) const;
+             FILE* stream, const std::function<void()>& poll) const;
 };
 
 PdfSource::PdfSource(const std::string& path, const std::vector<int>& pages)
@@ -185,7 +185,7 @@ PdfSource::~PdfSource() = default;
 const std::vector<Size>& PdfSource::pageSizes() const { return impl_->sizes; }
 
 void PdfSource::write(const std::vector<Output>& outputs, const std::vector<Sheet>& sheets,
-                      const Paper& paper) const {
+                      const Paper& paper, const std::function<void()>& poll) const {
   std::list<SafeFile> files;
   for (const Output& output : outputs) {
     files.emplace_back(output.path);
@@ -196,15 +196,17 @@ void PdfSource::write(const std::vector<Output>& outputs, const std::vector<Shee
   }
   auto file = files.begin();
   for (const Output& output : outputs) {
-    impl_->write(output, sheets, paper, file->stream());
+    impl_->write(output, sheets, paper, file->stream(), poll);
     file->finish();
     ++file;
   }
+  if (poll) poll();
   for (SafeFile& f : files) f.replace();
 }
 
 void PdfSource::Impl::write(const Output& output, const std::vector<Sheet>& sheets,
-                            const Paper& paper, FILE* stream) const {
+                            const Paper& paper, FILE* stream,
+                            const std::function<void()>& poll) const {
   QPDF out;
   out.emptyPDF();
   QPDFPageDocumentHelper doc(out);
@@ -237,6 +239,9 @@ void PdfSource::Impl::write(const Output& output, const std::vector<Sheet>& shee
 
   QPDFWriter writer(out, output.path.c_str(), stream, false);
   writer.setObjectStreamMode(qpdf_o_generate);
+  if (poll)
+    writer.registerProgressReporter(std::make_shared<QPDFWriter::FunctionProgressReporter>(
+        [&poll](int) { poll(); }));
   writer.write();
 }
 

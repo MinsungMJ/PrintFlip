@@ -228,6 +228,29 @@ def saving_pairs():
     assert not [f for f in os.listdir(".") if f.startswith("p-") and not f.endswith(".pdf")], os.listdir(".")
 
 
+def interrupted():
+    """Ctrl+C while saving with -o leaves the old file and nothing else."""
+    make_pdf("in.pdf", 40, body="/Helvetica findfont 6 scalefont setfont " + "".join(
+        f"{i % 500} {i * 7 % 800} moveto ({i * 2654435761 % 2**32:x}) show " for i in range(3000)))
+    open("out.pdf", "w").write("old")
+    names = set(os.listdir("."))
+    stopped = 0
+    for _ in range(20):
+        p = subprocess.Popen([VPRINT, "-o", "out.pdf", "in.pdf"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        while p.poll() is None and set(os.listdir(".")) == names:
+            pass
+        p.send_signal(signal.SIGINT)
+        code = p.wait(timeout=20)
+        assert code in (0, 130) and set(os.listdir(".")) == names, (code, os.listdir("."))
+        if code == 130:
+            assert open("out.pdf", "rb").read() == b"old"
+            stopped += 1
+            if stopped == 3:
+                return
+        open("out.pdf", "w").write("old")
+    assert stopped, "never interrupted in time"
+
+
 def saving():
     """A failed write must be reported and leave the old file alone."""
     make_pdf("in.pdf", 40, body="".join(f"{i % 500} {i * 7 % 800} moveto ({i * 2654435761 % 2**32:x}) show "
@@ -295,7 +318,9 @@ def printing():
         p = start("--duplex", "long")
         seen = ""
         while "Ctrl+C" not in seen:  # the prompt
-            seen += p.stdout.read(1)
+            char = p.stdout.read(1)
+            assert char, "ended without a prompt: " + p.stderr.read()
+            seen += char
         time.sleep(0.2)
         if sent:
             p.send_signal(sent)
