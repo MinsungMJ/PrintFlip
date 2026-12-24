@@ -6,6 +6,8 @@
 
 **Use the Windows-only Canon PIXMA G1910 on your Mac, and print double-sided, several pages per sheet, or posters.**
 
+> **Unofficial project.** PrintFlip is a personal project. It is not made, endorsed or supported by Canon. It comes without any warranty, so use it at your own risk.
+
 PrintFlip comes in two parts. You can install both or only one.
 
 | Part | What it does |
@@ -32,7 +34,7 @@ Good to know:
 
 - **Photo paper** can be selected but has not been tested. Printing directly from PowerPoint works; other office apps have not been tested.
 - **Intel Macs** and macOS versions other than 27.3.1 have not been tested.
-- **Other Canon G series printers** are not supported by the driver.
+- **Other Canon G series printers** are not supported by the driver. The G1010 reports the same USB name as the G1910, so the installer may add it too, but this has not been tested.
 - **Linux** has no G1910 printing yet. Only the `vprint` command, which rearranges PDF pages, works there. See the [developer notes](docs/DEVELOPMENT.md) (in Korean).
 - **Windows** is not supported. Use Canon's own driver there.
 
@@ -126,8 +128,18 @@ To remove the driver and the printer:
 sudo bash /Library/Printers/vPrinter/uninstall.sh
 ```
 
+## Questions and problems
+
+Open an [issue](https://github.com/MinsungMJ/PrintFlip/issues) and include your printer, your macOS version, the app you printed from, and what came out. Do not attach private documents. This is a spare-time project with one test printer, so answers and support for other models are not guaranteed.
+
 ## About
 
-The driver is based on [Gutenprint](https://gimp-print.sourceforge.io/), which the installer downloads and adjusts for the G1910. PrintFlip is not made or endorsed by Canon.
+The driver is based on [Gutenprint](https://gimp-print.sourceforge.io/), which the installer downloads and adjusts for the G1910. Canon and PIXMA are trademarks of Canon Inc. and are used here only to say which printer is supported.
 
 Building and testing are described in the [developer notes](docs/DEVELOPMENT.md) (in Korean).
+
+## License
+
+Copyright (C) 2026 MinsungMJ
+
+PrintFlip is free software under the [GNU General Public License, version 3](LICENSE) or later. The changes to Gutenprint (`macos/gutenprint-g1910.patch`) and the printer description (`macos/Canon-PIXMA-G1910.ppd`) are derived from Gutenprint and are under the [GNU General Public License, version 2](LICENSES/GPL-2.0.txt) or later.

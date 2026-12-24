@@ -1,3 +1,5 @@
+License: GPL-2.0-or-later, like Gutenprint itself.
+
 Makes the PIXMA G1910 print without pauses, as with Canon's own driver.
 
 Ink: with Gutenprint's ink amount the printer rests for 11 to 16 seconds after every 10 seconds or so of printing.

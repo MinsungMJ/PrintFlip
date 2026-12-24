@@ -6,6 +6,8 @@
 
 **Windows만 지원하는 Canon PIXMA G1910을 Mac에서 쓰고, 양면, 모아찍기, 포스터로 인쇄하세요.**
 
+> **비공식 프로젝트입니다.** PrintFlip은 개인이 만든 프로젝트이며, Canon이 만들거나 보증하거나 지원하지 않습니다. 어떠한 보증도 없으니 사용에 따른 책임은 사용자에게 있습니다.
+
 PrintFlip은 두 부분으로 되어 있습니다. 둘 다 설치해도 되고 하나만 설치해도 됩니다.
 
 | 구성 | 하는 일 |
@@ -32,7 +34,7 @@ PrintFlip은 두 부분으로 되어 있습니다. 둘 다 설치해도 되고 �
 
 - **사진 용지**는 고를 수 있지만 아직 확인하지 않았습니다. PowerPoint에서 바로 인쇄하는 것은 확인했고, 다른 오피스 앱은 확인 전입니다.
 - **Intel Mac**과 27.3.1이 아닌 macOS에서는 확인하지 않았습니다.
-- **다른 Canon G 시리즈 프린터**는 드라이버가 지원하지 않습니다.
+- **다른 Canon G 시리즈 프린터**는 드라이버가 지원하지 않습니다. G1010은 USB 이름이 G1910과 같아서 설치될 수 있지만, 확인하지 않았습니다.
 - **Linux**에서는 아직 G1910으로 인쇄할 수 없습니다. PDF의 쪽 배치를 바꾸는 `vprint` 명령만 쓸 수 있습니다. [개발자 문서](docs/DEVELOPMENT.md)를 참고하세요.
 - **Windows**는 지원하지 않습니다. Canon의 드라이버를 쓰세요.
 
@@ -128,8 +130,18 @@ bash macos/uninstall-app.sh
 sudo bash /Library/Printers/vPrinter/uninstall.sh
 ```
 
+## 문의와 문제 신고
+
+[Issues](https://github.com/MinsungMJ/PrintFlip/issues)에 프린터 이름, macOS 버전, 인쇄한 앱, 나온 결과를 적어 주세요. 개인적인 문서는 첨부하지 마세요. 프린터 한 대로 틈틈이 하는 프로젝트라 답변이나 다른 기종 지원은 약속드리기 어렵습니다.
+
 ## 정보
 
-드라이버는 [Gutenprint](https://gimp-print.sourceforge.io/)를 바탕으로 합니다. 설치할 때 내려받아 G1910에 맞게 고칩니다. PrintFlip은 Canon이 만들거나 보증한 제품이 아닙니다.
+드라이버는 [Gutenprint](https://gimp-print.sourceforge.io/)를 바탕으로 합니다. 설치할 때 내려받아 G1910에 맞게 고칩니다. Canon과 PIXMA는 Canon Inc.의 상표이며, 지원하는 프린터를 알리려고만 썼습니다.
 
 빌드와 시험 방법은 [개발자 문서](docs/DEVELOPMENT.md)에 있습니다.
+
+## 라이선스
+
+Copyright (C) 2026 MinsungMJ
+
+PrintFlip은 [GNU 일반 공중 사용 허가서(GPL) 버전 3](LICENSE) 또는 그 이후 버전을 따르는 자유 소프트웨어입니다. Gutenprint를 고친 내용(`macos/gutenprint-g1910.patch`)과 프린터 설정 파일(`macos/Canon-PIXMA-G1910.ppd`)은 Gutenprint에서 나온 것이라 [GPL 버전 2](LICENSES/GPL-2.0.txt) 또는 그 이후 버전을 따릅니다.

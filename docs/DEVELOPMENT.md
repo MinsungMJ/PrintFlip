@@ -1,9 +1,9 @@
 # 개발자 문서
 
-설치와 사용법은 [README](../README_KR.md)에, 전체 계획과 진행 상황은 [PLAN.md](PLAN.md)에 있다. 인쇄가 느리던 문제의 조사 기록은 [slow-printing.md](slow-printing.md)에 있다.
+설치와 사용법은 [README](../README_KR.md)에, 개발 과정과 남은 일은 [PLAN.md](PLAN.md)에 있다. 인쇄가 느리던 문제의 조사 기록은 [slow-printing.md](slow-printing.md)에 있다.
 
 - G1910용 macOS 드라이버: `macos/`
-- macOS 앱 PrintFlip: `macos/app/`. 0.2.1까지의 이름은 vPrinter였다. 드라이버 폴더와 패키지는 이 이름을 계속 쓴다.
+- macOS 앱 PrintFlip: `macos/app/`. 0.2.1까지의 이름은 vPrinter였다. 드라이버 폴더와 패키지는 이미 설치한 사람이 다시 설치하지 않도록 이 이름을 계속 쓴다.
 - 레이아웃 라이브러리와 명령줄 도구 `vprint`: `layout/`, `cli/`
 
 ## macOS 드라이버
@@ -18,6 +18,10 @@
 
 화면을 뺀 로직은 `bash macos/app/tests/run.sh`로 시험한다. `swiftc`와 `clang++`가 필요하고 Linux에서도 된다.
 아이콘은 `macos/app/icon/`의 SVG를 고친 뒤 `make-iconset.sh`로 다시 만든다. Google Chrome이 필요하다.
+
+## 라이선스
+
+프로젝트는 GPL-3.0-or-later다. Gutenprint에서 나온 패치와 PPD는 GPL-2.0-or-later라서 Gutenprint에 그대로 기여할 수 있다. `vprint`가 쓰는 qpdf는 Apache-2.0이다.
 
 ## vprint 빌드
 
