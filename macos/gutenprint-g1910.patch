@@ -1,4 +1,5 @@
-License: GPL-2.0-or-later, like Gutenprint itself.
+Changes to Gutenprint 5.3.5 (https://gimp-print.sourceforge.io/), made on 2026-12-23 by MinsungMJ for PrintFlip.
+License: GPL-2.0-or-later, like Gutenprint itself. The copyright notices of the changed files stay in place.
 
 Makes the PIXMA G1910 print without pauses, as with Canon's own driver.
 
@@ -16,7 +17,17 @@ Also prints the last 8 lines of the page, which were lost when the page height i
 
 --- a/src/main/canon-media.h
 +++ b/src/main/canon-media.h
-@@ -2386,7 +2386,7 @@
+@@ -18,6 +18,9 @@
+  *
+  *   You should have received a copy of the GNU General Public License
+  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ *
++ *   Modified for the Canon PIXMA G1910 by MinsungMJ (PrintFlip), 2026-12-23:
++ *   Ink amount on plain paper.
+  */
+ 
+ /* This file contains the definitions for the possible Media Types
+@@ -2386,7 +2389,7 @@
  DECLARE_PAPERS(canon_PIXMA_TS8000);
  
  static const canon_paper_t canon_PIXMA_G1000_papers[] = { /* Esc (w for those that use it */
@@ -27,7 +38,17 @@ Also prints the last 8 lines of the page, which were lost when the page height i
    { "PhotoProSemiGloss",N_ ("Photo Paper Plus Semi-gloss"),	0x1a,0x1f,0x2a,0x06,0.78, 0.25, 0.500, 0, 0, 0 },
 --- a/src/main/print-canon.c
 +++ b/src/main/print-canon.c
-@@ -46,6 +46,7 @@
+@@ -20,6 +20,9 @@
+  *
+  *   You should have received a copy of the GNU General Public License
+  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ *
++ *   Modified for the Canon PIXMA G1910 by MinsungMJ (PrintFlip), 2026-12-23:
++ *   Ink density, job commands, blank areas, and the last lines of a page.
+  */
+ 
+ /*
+@@ -46,6 +49,7 @@
  #include <gutenprint/gutenprint-intl-internal.h>
  #include <string.h>
  #include <stdio.h>
@@ -35,7 +56,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
  #if defined(HAVE_VARARGS_H) && !defined(HAVE_STDARG_H)
  #include <varargs.h>
  #else
-@@ -256,6 +257,8 @@
+@@ -256,6 +260,8 @@
    int is_first_page;
    double cd_inner_radius;
    double cd_outer_radius;
@@ -44,7 +65,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
  } canon_privdata_t;
  
  static const canon_modeuse_t* select_media_modes(stp_vars_t *v, const canon_paper_t* media_type,const canon_modeuselist_t* mlist);
-@@ -5400,6 +5403,126 @@
+@@ -5400,6 +5406,126 @@
    canon_cmd( v,ESC28,0x77, 1, arg_ESCw_1 );
  }
  
@@ -171,7 +192,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
  static void
  canon_init_printer(const stp_vars_t *v, canon_privdata_t *init)
  {
-@@ -5409,6 +5532,8 @@
+@@ -5409,6 +5535,8 @@
    /* init printer */
    if (init->is_first_page) {
      canon_init_resetPrinter(v,init);     /* ESC [K */
@@ -180,7 +201,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
      canon_init_setESC_M(v,init);         /* ESC (M */
      canon_init_setDuplex(v,init);        /* ESC ($ */
    }
-@@ -5450,6 +5575,14 @@
+@@ -5450,6 +5578,14 @@
  static void
  canon_deinit_printer(const stp_vars_t *v, const canon_privdata_t *init)
  {
@@ -195,7 +216,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
    /* eject page */
    stp_putc(0x0c,v);
  
-@@ -5465,6 +5598,15 @@
+@@ -5465,6 +5601,15 @@
    const canon_cap_t * caps = canon_get_model_capabilities(v);
    (void)image;
  
@@ -211,7 +232,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
    /* output XML for iP2700 and other devices */
    if (caps->features & CANON_CAP_XML) {
      int length=strlen(prexml_iP2700); /* 680 */
-@@ -5479,6 +5621,8 @@
+@@ -5479,6 +5624,8 @@
    const canon_cap_t * caps = canon_get_model_capabilities(v);
    (void)image;
  
@@ -220,7 +241,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
    canon_cmd(v,ESC40,0,0);
    /* output XML for iP2700 and other devices */
    if (caps->features & CANON_CAP_XML) {
-@@ -5716,7 +5860,7 @@
+@@ -5716,7 +5863,7 @@
  	    stp_dprintf(STP_DBG_CANON, v, "canon_setup_channels: loop subchannels for shades %d\n", i);
              if(i > 0 && secondary_density_control[channel])
                density *= get_double_param(v, secondary_density_control[channel]);
@@ -229,7 +250,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
            }
  	  if (is_black_channel)
  	    stp_channel_set_black_channel(v, channel);
-@@ -6162,7 +6306,7 @@
+@@ -6162,7 +6309,7 @@
  
  
    /* init the printer */
@@ -238,7 +259,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
  
    /* initialize weaving for S200 for resolutions > 360dpi */
    if (privdata.mode->flags & MODE_FLAG_WEAVE)
-@@ -6661,6 +6805,42 @@
+@@ -6661,6 +6808,42 @@
  }
  
  
@@ -281,7 +302,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
  static void canon_write_multiraster(stp_vars_t *v,canon_privdata_t* pd,int y){
      int i;
      /*int raster_lines_per_block = pd->caps->raster_lines_per_block;*/
-@@ -6670,8 +6850,7 @@
+@@ -6670,8 +6853,7 @@
      if(!(y % raster_lines_per_block)){
          if(y != 0){
              /* write finished blocks */
@@ -291,7 +312,7 @@ Also prints the last 8 lines of the page, which were lost when the page height i
          }
          /* reset start offsets */
          for(i=0;i<pd->num_channels;i++)
-@@ -6695,9 +6874,9 @@
+@@ -6695,9 +6877,9 @@
                    *(pd->channels[i].comp_buf_offset) = 0x80; /* terminate the line */
                    ++pd->channels[i].comp_buf_offset;
                  }
@@ -304,7 +325,17 @@ Also prints the last 8 lines of the page, which were lost when the page height i
  
 --- a/src/main/print-canon.h
 +++ b/src/main/print-canon.h
-@@ -667,6 +667,12 @@
+@@ -18,6 +18,9 @@
+  *
+  *   You should have received a copy of the GNU General Public License
+  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ *
++ *   Modified for the Canon PIXMA G1910 by MinsungMJ (PrintFlip), 2026-12-23:
++ *   Job header of the G1000 series.
+  */
+ 
+ #ifndef GUTENPRINT_INTERNAL_CANON_H
+@@ -667,6 +670,12 @@
  
  static const char* prexml_iP2700 ="<?xml version=\"1.0\" encoding=\"utf-8\" ?><cmd xmlns:ivec=\"http://www.canon.com/ns/cmd/2008/07/common/\"><ivec:contents><ivec:operation>StartJob</ivec:operation><ivec:param_set servicetype=\"print\"><ivec:jobID>00000001</ivec:jobID><ivec:bidi>0</ivec:bidi></ivec:param_set></ivec:contents></cmd><?xml version=\"1.0\" encoding=\"utf-8\" ?><cmd xmlns:ivec=\"http://www.canon.com/ns/cmd/2008/07/common/\" xmlns:vcn=\"http://www.canon.com/ns/cmd/2008/07/canon/\"><ivec:contents><ivec:operation>VendorCmd</ivec:operation><ivec:param_set servicetype=\"print\"><vcn:ijoperation>ModeShift</vcn:ijoperation><vcn:ijmode>1</vcn:ijmode><ivec:jobID>00000001</ivec:jobID></ivec:param_set></ivec:contents></cmd>";
  
