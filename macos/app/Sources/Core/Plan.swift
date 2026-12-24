@@ -80,8 +80,14 @@ struct Plan {
   var fronts: [Int] = []
   var backs: [Int] = []
   var rotateBacks = false
+  var singleSided = false  // the printer must not print on both sides by itself
 
   var sheetCount: Int { max(fronts.count, backs.count) }
+
+  // The sheets are laid out already, so CUPS must not arrange or scale them again.
+  var printOptions: [String] {
+    ["PageSize=" + paper.rawValue, "number-up=1", "print-scaling=none"] + (singleSided ? ["sides=one-sided"] : [])
+  }
 
   func title(ofSide index: Int) -> String {
     duplex ? "Sheet \(index / 2 + 1), \(index % 2 == 0 ? "front" : "back")" : "Sheet \(index + 1)"
@@ -146,6 +152,7 @@ private func readLayout(_ layout: OpaquePointer?) throws -> [Sheet] {
 func makePlan(pageSizes: [VPSize], settings: Settings) throws -> Plan {
   var plan = Plan()
   plan.paper = settings.paper
+  plan.singleSided = settings.usesDuplex || settings.kind == .poster
   plan.pages = try parsePages(settings.pages, count: pageSizes.count)
   guard !plan.pages.isEmpty else { throw AppError("There are no pages to print.") }
   let sizes = plan.pages.map { pageSizes[$0] }

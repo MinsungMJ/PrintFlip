@@ -29,12 +29,27 @@ typealias CommandRunner = @Sendable (_ tool: String, _ arguments: [String]) thro
 enum ColorChoice: String, CaseIterable { case color = "RGB", gray = "Gray" }
 enum Quality: String, CaseIterable { case automatic = "601x600dpi", draft = "300dpi", high = "600dpi" }
 
+// Never picks just any printer: lpstat also lists those of other people on the network.
+func choosePrinter(current: String, from printers: [String], systemDefault: String?) -> String {
+  if printers.contains(current) { return current }
+  // The chosen printer is gone, so the user has to choose again.
+  guard current.isEmpty else { return "" }
+  if let ours = printers.first(where: { $0.contains("G1910") }) { return ours }
+  return printers.first { $0 == systemDefault } ?? ""
+}
+
 struct Spooler: Sendable {
   var run: CommandRunner = runCommand
 
   func printers() throws -> [String] {
     let result = try run("lpstat", ["-e"])
     return result.output.split(whereSeparator: \.isNewline).map(String.init)
+  }
+
+  func defaultPrinter() -> String? {
+    // "system default destination: NAME"; only the name is the same in every language.
+    guard let result = try? run("lpstat", ["-d"]), result.status == 0 else { return nil }
+    return result.output.split(whereSeparator: { " :\n".contains($0) }).last.map(String.init)
   }
 
   // True for queues that use our G1910 driver and so know its color and quality names.

@@ -75,7 +75,7 @@ private struct SettingsView: View {
       Section("Printer") {
         HStack {
           Picker("Printer", selection: $model.printer) {
-            if model.printers.isEmpty { Text("No printers").tag("") }
+            if model.printer.isEmpty { Text(model.printers.isEmpty ? "No printers" : "Choose a printer").tag("") }
             ForEach(model.printers, id: \.self) { name in
               Text(name.replacingOccurrences(of: "_", with: " ")).tag(name)
             }
@@ -100,7 +100,7 @@ private struct SettingsView: View {
           }
           Row("Quality") {
             Picker("Quality", selection: $model.quality) {
-              Text("Standard").tag(Quality.automatic)
+              Text("Automatic").tag(Quality.automatic)
               Text("Draft").tag(Quality.draft)
               Text("High").tag(Quality.high)
             }

@@ -37,11 +37,10 @@ final class AppModel: ObservableObject {
     let spooler = self.spooler
     DispatchQueue.global().async {
       let found = (try? spooler.printers()) ?? []
+      let standard = spooler.defaultPrinter()
       DispatchQueue.main.async {
         self.printers = found
-        if !found.contains(self.printer) {
-          self.printer = found.first { $0.contains("G1910") } ?? found.first ?? ""
-        }
+        self.printer = choosePrinter(current: self.printer, from: found, systemDefault: standard)
       }
     }
   }
@@ -123,8 +122,7 @@ final class AppModel: ObservableObject {
 
   func startPrinting() {
     guard canPrint, let source, let plan else { return }
-    // The sheets are laid out already, so turn off CUPS's own pages-per-sheet.
-    var options = ["PageSize=" + plan.paper.rawValue, "number-up=1"]
+    var options = plan.printOptions
     if hasDriverOptions {
       options += ["ColorModel=" + color.rawValue, "Resolution=" + quality.rawValue]
     }

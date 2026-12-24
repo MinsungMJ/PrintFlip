@@ -143,9 +143,30 @@ func job(_ plan: Plan, _ cups: FakeCUPS, _ log: Log) -> PrintJob {
     job(try plan(s), cups, log).start()
     equal(log.stages.last, .failed("The job could not be sent to the printer.\nlp: The printer does not exist."))
 
+    // What CUPS is told about the sheets
+    equal(try plan(Settings()).printOptions, ["PageSize=A4", "number-up=1", "print-scaling=none"])
+    s = Settings()
+    s.paper = .letter
+    s.duplex = .shortEdge
+    equal(try plan(s).printOptions, ["PageSize=Letter", "number-up=1", "print-scaling=none", "sides=one-sided"])
+    s.kind = .poster
+    equal(try plan(s).printOptions.last, "sides=one-sided")
     // Turned about the printable area: 10 + 585.276 and 15 + 832.89
     let turn = vp_half_turn(Paper.a4.size)
     check(abs(turn.w - 595.276) < 0.001 && abs(turn.h - 847.89) < 0.001, "half turn, got \(turn)")
+
+    // Which printer is chosen without asking
+    let queues = ["Office", "Canon_G1910", "Home"]
+    equal(choosePrinter(current: "", from: queues, systemDefault: "Home"), "Canon_G1910")
+    equal(choosePrinter(current: "Office", from: queues, systemDefault: "Home"), "Office")
+    equal(choosePrinter(current: "", from: ["Office", "Home"], systemDefault: "Home"), "Home")
+    equal(choosePrinter(current: "", from: ["Office"], systemDefault: "Gone"), "")
+    equal(choosePrinter(current: "", from: ["Office"], systemDefault: nil), "")
+    equal(choosePrinter(current: "Gone", from: queues, systemDefault: "Home"), "")
+    equal(choosePrinter(current: "", from: [], systemDefault: nil), "")
+    for (text, name) in [("system default destination: Home\n", "Home"), ("시스템 기본 대상: Home\n", "Home")] {
+      equal(Spooler(run: { _, _ in CommandResult(status: 0, output: text, error: "") }).defaultPrinter(), name)
+    }
 
     // Driver detection
     let ours = "ColorModel/Color: *RGB Gray\nResolution/Print Quality: *601x600dpi 300dpi 602x600dpi 600dpi\n"
