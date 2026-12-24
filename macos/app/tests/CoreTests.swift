@@ -166,13 +166,13 @@ func job(_ plan: Plan, _ cups: FakeCUPS, _ log: Log) -> PrintJob {
 
     // Which printer is chosen without asking
     let queues = ["Office", "Canon_G1910", "Home"]
-    equal(choosePrinter(current: "", from: queues, systemDefault: "Home"), "Canon_G1910")
-    equal(choosePrinter(current: "Office", from: queues, systemDefault: "Home"), "Office")
-    equal(choosePrinter(current: "", from: ["Office", "Home"], systemDefault: "Home"), "Home")
-    equal(choosePrinter(current: "", from: ["Office"], systemDefault: "Gone"), "")
-    equal(choosePrinter(current: "", from: ["Office"], systemDefault: nil), "")
-    equal(choosePrinter(current: "Gone", from: queues, systemDefault: "Home"), "")
-    equal(choosePrinter(current: "", from: [], systemDefault: nil), "")
+    equal(choosePrinter(last: "", from: queues, systemDefault: "Home"), "Canon_G1910")
+    equal(choosePrinter(last: "Office", from: queues, systemDefault: "Home"), "Office")
+    equal(choosePrinter(last: "", from: ["Office", "Home"], systemDefault: "Home"), "Home")
+    equal(choosePrinter(last: "", from: ["Office"], systemDefault: "Gone"), "")
+    equal(choosePrinter(last: "", from: ["Office"], systemDefault: nil), "")
+    equal(choosePrinter(last: "Gone", from: queues, systemDefault: "Home"), "")
+    equal(choosePrinter(last: "", from: [], systemDefault: nil), "")
     for (text, name) in [("system default destination: Home\n", "Home"), ("시스템 기본 대상: Home\n", "Home")] {
       equal(Spooler(run: { _, _ in CommandResult(status: 0, output: text, error: "") }).defaultPrinter(), name)
     }

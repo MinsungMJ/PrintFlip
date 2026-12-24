@@ -7,7 +7,12 @@ import UniformTypeIdentifiers
 @MainActor
 final class AppModel: ObservableObject {
   @Published var settings = Settings() { didSet { if settings != oldValue { updatePlan() } } }
-  @Published var printer = "" { didSet { if printer != oldValue { checkDriver() } } }
+  @Published var printer = "" {
+    didSet {
+      if !printer.isEmpty { lastPrinter = printer }
+      if printer != oldValue { checkDriver() }
+    }
+  }
   @Published var color = ColorChoice.color
   @Published var quality = Quality.automatic
 
@@ -20,6 +25,7 @@ final class AppModel: ObservableObject {
   @Published private(set) var stage: PrintJob.Stage?
   @Published var preview = 0
 
+  private var lastPrinter = ""
   private var job: PrintJob?
   private let spooler = Spooler()
 
@@ -40,7 +46,7 @@ final class AppModel: ObservableObject {
       let standard = spooler.defaultPrinter()
       DispatchQueue.main.async {
         self.printers = found
-        self.printer = choosePrinter(current: self.printer, from: found, systemDefault: standard)
+        self.printer = choosePrinter(last: self.lastPrinter, from: found, systemDefault: standard)
       }
     }
   }

@@ -30,10 +30,11 @@ enum ColorChoice: String, CaseIterable { case color = "RGB", gray = "Gray" }
 enum Quality: String, CaseIterable { case automatic = "601x600dpi", draft = "300dpi", high = "600dpi" }
 
 // Never picks just any printer: lpstat also lists those of other people on the network.
-func choosePrinter(current: String, from printers: [String], systemDefault: String?) -> String {
-  if printers.contains(current) { return current }
-  // The chosen printer is gone, so the user has to choose again.
-  guard current.isEmpty else { return "" }
+// `last` is the printer that was selected last, if any.
+func choosePrinter(last: String, from printers: [String], systemDefault: String?) -> String {
+  if printers.contains(last) { return last }
+  // That printer is gone, so the user has to choose, however often the list is refreshed.
+  guard last.isEmpty else { return "" }
   if let ours = printers.first(where: { $0.contains("G1910") }) { return ours }
   return printers.first { $0 == systemDefault } ?? ""
 }
