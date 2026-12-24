@@ -2,10 +2,13 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <cerrno>
+#include <csignal>
 #include <cstdlib>
 #include <iostream>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -60,10 +63,10 @@ std::pair<int, int> parseRange(const std::string& s, const std::string& what) {
   const size_t dash = s.find('-');
   const int first = parseInt(s.substr(0, dash), what);
   int last = first;
-  if (dash != std::string::npos)
-    last = dash + 1 == s.size() ? 0 : parseInt(s.substr(dash + 1), what);
-  if (first < 1 || (last != 0 && last < first)) throw UsageError(what + ": 잘못된 범위: " + s);
-  return {first, last};
+  const bool open = dash != std::string::npos && dash + 1 == s.size();
+  if (dash != std::string::npos && !open) last = parseInt(s.substr(dash + 1), what);
+  if (first < 1 || last < first) throw UsageError(what + ": 잘못된 범위: " + s);
+  return {first, open ? 0 : last};
 }
 
 std::vector<int> parsePages(const std::string& s, int count) {
@@ -89,17 +92,33 @@ Size paperSize(const std::string& name) {
   return it->second;
 }
 
-void sendToPrinter(const std::string& printer, const std::string& path, const std::string& title) {
+// Set by Ctrl+C and the like, so that temporary files are still removed.
+volatile std::sig_atomic_t interrupted = 0;
+
+struct Cancelled : std::runtime_error {
+  Cancelled() : std::runtime_error("출력을 취소했습니다") {}
+};
+
+void sendToPrinter(const std::string& printer, const std::string& path, const std::string& title,
+                   const std::vector<std::string>& options) {
+  if (interrupted) throw Cancelled();
+  std::vector<std::string> args = {"lp", "-d", printer, "-t", title};
+  for (const std::string& o : options) args.insert(args.end(), {"-o", o});
+  args.insert(args.end(), {"--", path});
+  std::vector<char*> argv;
+  for (std::string& a : args) argv.push_back(a.data());
+  argv.push_back(nullptr);
+
   const pid_t pid = fork();
   if (pid < 0) throw std::runtime_error("lp를 실행할 수 없습니다");
   if (pid == 0) {
-    // The sheets are already laid out for the paper, so ask for no scaling.
-    execlp("lp", "lp", "-d", printer.c_str(), "-t", title.c_str(), "-o", "print-scaling=none", "--",
-           path.c_str(), static_cast<char*>(nullptr));
+    execvp("lp", argv.data());
     _exit(127);
   }
   int status = 0;
-  if (waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+  while (waitpid(pid, &status, 0) < 0)
+    if (errno != EINTR) throw std::runtime_error("lp의 결과를 알 수 없습니다");
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
     throw std::runtime_error("프린터로 보내지 못했습니다: " + printer);
 }
 
@@ -116,6 +135,10 @@ class TempDir {
     rmdir(path_.c_str());
   }
   std::string file(const std::string& name) {
+    // No SA_RESTART: a signal must also end the wait for the Enter key.
+    struct sigaction action = {};
+    action.sa_handler = [](int) { interrupted = 1; };
+    for (int s : {SIGINT, SIGTERM, SIGHUP}) sigaction(s, &action, nullptr);
     files_.push_back(path_ + "/" + name);
     return files_.back();
   }
@@ -131,12 +154,14 @@ std::string withSuffix(const std::string& path, const std::string& suffix) {
 }
 
 int run(int argc, char** argv) {
-  std::string input, output, printer, pages, pass = "both";
+  std::string input, output, printer, pass = "both";
   NupOptions nup;
   PosterOptions poster;
   Paper paper;
   ManualDuplexProfile profile;
   Binding binding = Binding::LongEdge;
+  std::optional<std::string> pages;
+  std::string media = "A4";
   std::pair<int, int> sheet_range{1, 0};
   bool use_nup = false, use_poster = false, duplex = false, duplex_only_option = false;
 
@@ -159,6 +184,7 @@ int run(int argc, char** argv) {
       const std::string v = value();
       if (v != "a4" && v != "letter") throw UsageError("--paper: a4 또는 letter");
       paper.size = paperSize(v);
+      media = v == "a4" ? "A4" : "Letter";
     } else if (a == "--nup") {
       nup.per_sheet = parseInt(value(), a);
       use_nup = true;
@@ -213,11 +239,17 @@ int run(int argc, char** argv) {
     throw UsageError("--sheets, --pass, --reverse-backs, --rotate-backs에는 --duplex가 필요합니다");
 
   std::vector<int> wanted;
-  if (!pages.empty()) wanted = parsePages(pages, static_cast<int>(PdfSource(input).pageSizes().size()));
+  if (pages) wanted = parsePages(*pages, static_cast<int>(PdfSource(input).pageSizes().size()));
   const PdfSource source(input, wanted);
   if (source.pageSizes().empty()) throw std::runtime_error("출력할 쪽이 없습니다");
   const std::vector<Sheet> sheets = use_poster ? layoutPoster(source.pageSizes(), paper, poster)
                                                : layoutNup(source.pageSizes(), paper, nup);
+
+  // The sheets are laid out already, so CUPS must not arrange or scale them again.
+  std::vector<std::string> options = {"media=" + media, "number-up=1", "print-scaling=none"};
+  if (duplex || use_poster) options.push_back("sides=one-sided");
+  // Only the name: other users of the printer can see job titles.
+  const std::string title = input.substr(input.rfind('/') + 1);
 
   TempDir temp;
   if (!duplex) {
@@ -226,7 +258,7 @@ int run(int argc, char** argv) {
     const std::string path = output.empty() ? temp.file("job.pdf") : output;
     source.write(path, sheets, order, paper);
     std::cout << "용지 " << order.size() << "장\n";
-    if (!printer.empty()) sendToPrinter(printer, path, input);
+    if (!printer.empty()) sendToPrinter(printer, path, title, options);
     return 0;
   }
 
@@ -239,7 +271,7 @@ int run(int argc, char** argv) {
   std::cout << "용지 " << plan.fronts.size() << "장\n";
   if (printer.empty()) return 0;
 
-  if (pass != "back") sendToPrinter(printer, front, input + " (앞면)");
+  if (pass != "back") sendToPrinter(printer, front, title + " (앞면)", options);
   if (pass == "both") {
     std::cout << "앞면이 모두 나오면 용지를 다시 넣으세요.\n"
                  "  1. 급지대에 남은 새 종이를 모두 뺍니다.\n"
@@ -249,9 +281,9 @@ int run(int argc, char** argv) {
                  "계속하려면 Enter, 그만두려면 Ctrl+C: "
               << std::flush;
     std::string line;
-    if (!std::getline(std::cin, line)) throw std::runtime_error("뒷면 출력을 취소했습니다");
+    if (interrupted || !std::getline(std::cin, line)) throw Cancelled();
   }
-  if (pass != "front") sendToPrinter(printer, back, input + " (뒷면)");
+  if (pass != "front") sendToPrinter(printer, back, title + " (뒷면)", options);
   return 0;
 }
 
@@ -265,6 +297,6 @@ int main(int argc, char** argv) {
     return 2;
   } catch (const std::exception& e) {
     std::cerr << "vprint: " << e.what() << "\n";
-    return 1;
+    return interrupted ? 130 : 1;
   }
 }

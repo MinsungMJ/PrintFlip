@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 from PIL import Image, ImageChops
 
@@ -212,6 +213,51 @@ def saving():
     assert stat.S_IMODE(os.stat("new.pdf").st_mode) == 0o644
 
 
+def printing():
+    """Uses a stand-in for lp that keeps its arguments."""
+    make_pdf("in.pdf", 4)
+    os.makedirs("bin")
+    os.makedirs("tmp")
+    with open("bin/lp", "w") as f:
+        f.write('#!/bin/sh\nfor a; do printf "%s\\n" "$a"; done >> "$LPLOG"\n')
+    os.chmod("bin/lp", 0o755)
+    env = dict(os.environ, PATH=os.getcwd() + "/bin:" + os.environ["PATH"], TMPDIR=os.getcwd() + "/tmp",
+               LPLOG=os.getcwd() + "/lp.log")
+
+    def start(*args):
+        open("lp.log", "w").close()
+        return subprocess.Popen([VPRINT, "-d", "fake", *args, os.path.abspath("in.pdf")], env=env, text=True,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def jobs():
+        return open("lp.log").read().count("-d\nfake\n")
+
+    p = start("--duplex", "long", "--paper", "letter")
+    p.communicate("\n", timeout=30)
+    log = open("lp.log").read().splitlines()
+    assert p.returncode == 0 and jobs() == 2 and os.listdir("tmp") == []
+    for option in "media=Letter", "number-up=1", "print-scaling=none", "sides=one-sided":
+        assert log.count(option) == 2, (option, log)
+    assert "in.pdf (앞면)" in log and "in.pdf (뒷면)" in log, log
+    p = start("--nup", "2")
+    p.communicate(timeout=30)
+    assert "sides=one-sided" not in open("lp.log").read() and "media=A4" in open("lp.log").read()
+
+    for sent in signal.SIGINT, signal.SIGTERM, signal.SIGHUP, None:
+        p = start("--duplex", "long")
+        seen = ""
+        while "Ctrl+C" not in seen:  # the prompt
+            seen += p.stdout.read(1)
+        time.sleep(0.2)
+        if sent:
+            p.send_signal(sent)
+            assert p.wait(timeout=10) == 130
+        else:
+            p.stdin.close()
+            assert p.wait(timeout=10) == 1
+        assert jobs() == 1 and os.listdir("tmp") == [], (sent, os.listdir("tmp"))
+
+
 def annotations():
     """Stamps and filled form fields live outside the page content."""
     make_pdf("in.pdf", 1)
@@ -236,6 +282,9 @@ def errors():
                        [["--poster", "0x2", "-o", "x.pdf", "in.pdf"], 1],
                        [["--pages", "3", "-o", "x.pdf", "in.pdf"], 2],
                        [["--sheets", "1", "-o", "x.pdf", "in.pdf"], 2],
+                       [["--pages", "2-0", "-o", "x.pdf", "in.pdf"], 2], [["--pages", "", "-o", "x.pdf", "in.pdf"], 2],
+                       [["--pages", "1,", "-o", "x.pdf", "in.pdf"], 2],
+                       [["--duplex", "long", "--sheets", "1-0", "-o", "x.pdf", "in.pdf"], 2],
                        [["-o", "x.pdf", "missing.pdf"], 1], [["-o", "no/dir/x.pdf", "in.pdf"], 1]):
         p = run(*args, ok=False)
         assert p.returncode == code and p.stderr.startswith("vprint: "), (args, p.returncode, p.stderr)
