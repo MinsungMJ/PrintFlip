@@ -21,7 +21,7 @@
 
 ## 라이선스
 
-프로젝트는 GPL-3.0-or-later다. Gutenprint에서 나온 패치와 PPD는 GPL-2.0-or-later라서 Gutenprint에 그대로 기여할 수 있다. `vprint`가 쓰는 qpdf는 Apache-2.0이다.
+프로젝트는 GPL-3.0-or-later다. Gutenprint에서 나온 패치와 PPD는 GPL-2.0-or-later라서 Gutenprint에 그대로 기여할 수 있다. 이 둘을 고칠 때는 파일 안의 수정 날짜도 고친다(GPLv2 2조 a항). `vprint`가 쓰는 qpdf는 Apache-2.0이다.
 
 ## vprint 빌드
 
