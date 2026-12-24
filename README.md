@@ -30,7 +30,7 @@ PrintFlip comes in two parts. You can install both or only one.
 
 Good to know:
 
-- **Photo paper** can be selected but has not been tested. Neither has printing directly from office apps such as Word.
+- **Photo paper** can be selected but has not been tested. Printing directly from PowerPoint works; other office apps have not been tested.
 - **Intel Macs** and macOS versions other than 27.3.1 have not been tested.
 - **Other Canon G series printers** are not supported by the driver.
 - **Linux** has no G1910 printing yet. Only the `vprint` command, which rearranges PDF pages, works there. See the [developer notes](docs/DEVELOPMENT.md) (in Korean).
@@ -105,6 +105,7 @@ From the second column and row on, cut along the gray lines at the left and top.
 |---|---|
 | The printer was not found | Check the USB cable and the power, then run `bash macos/install.sh` again. |
 | The job disappears and no paper comes out | In the print dialog, set the paper type to **Plain Paper**. The printer drops jobs with settings it does not know, without an error. |
+| Dark text or colors look pale | In the print dialog, set **Print Quality** to **High (plain paper)**, or in PrintFlip set **Quality** to **High**. It prints darker but more slowly. Save it as a preset in the print dialog to use it again. |
 | The backs are upside down | Choose the other **Flip on … edge** setting. |
 | Paper jammed while printing double-sided | Set **Sides** and **Sheets** to what is missing and print again. |
 | "Open in PrintFlip" is missing | Run `bash macos/install-app.sh` again. |
